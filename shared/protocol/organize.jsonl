@@ -1,0 +1,6 @@
+{"v":1,"id":"star","method":"shots.favorite","params":{"shotId":1,"enabled":true}}
+{"v":1,"id":"create","method":"collections.create","params":{"name":"Projects","shotId":1}}
+{"v":1,"id":"empty","method":"collections.create","params":{"name":"Reference"}}
+{"v":1,"id":"join","method":"collections.setMembership","params":{"shotId":1,"collectionId":2,"enabled":true}}
+{"v":1,"id":"leave","method":"collections.setMembership","params":{"shotId":1,"collectionId":2,"enabled":false}}
+{"v":1,"id":"delete","method":"collections.delete","params":{"collectionId":1}}

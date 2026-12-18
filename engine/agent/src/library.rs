@@ -43,7 +43,7 @@ impl Library {
         let mut db = Connection::open(home.join("library.db"))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))?;
-        ensure!(version <= 2, "Newer database version");
+        ensure!(version <= 3, "Newer database version");
         if version == 0 {
             db.execute_batch(include_str!("../schema.sql"))?;
         }
@@ -65,6 +65,17 @@ impl Library {
                 "UPDATE shots SET path=?1||path",
                 [format!("{}\\", home.display())],
             )?;
+            tx.commit()?;
+        }
+        if version < 3 {
+            if version == 2 {
+                let backup = home.join("library.v2.backup.db");
+                if !backup.exists() {
+                    db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+                }
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate3.sql"))?;
             tx.commit()?;
         }
         Ok(Self { db, cache })
@@ -156,6 +167,93 @@ impl Library {
         }
         Ok(())
     }
+    pub fn organize(&mut self, method: &str, args: &Value) -> Result<()> {
+        let shot = || {
+            args["shotId"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("Missing screenshot"))
+        };
+        let collection = || {
+            args["collectionId"]
+                .as_i64()
+                .ok_or_else(|| anyhow::anyhow!("Missing collection"))
+        };
+        let enabled = || {
+            args["enabled"]
+                .as_bool()
+                .ok_or_else(|| anyhow::anyhow!("Missing selection"))
+        };
+        let tx = self.db.transaction()?;
+        match method {
+            "shots.favorite" => {
+                ensure!(
+                    tx.execute(
+                        "UPDATE shots SET favorite=?1 WHERE id=?2 AND valid=1",
+                        params![enabled()?, shot()?]
+                    )? == 1,
+                    "Screenshot unavailable"
+                );
+            }
+            "collections.create" => {
+                let name = args["name"].as_str().unwrap_or_default().trim();
+                ensure!(
+                    !name.is_empty()
+                        && name.chars().count() <= 64
+                        && !name.chars().any(char::is_control),
+                    "Use 1–64 characters"
+                );
+                ensure!(tx.execute("INSERT INTO collections(name,name_key) VALUES(?1,?2) ON CONFLICT(name_key) DO NOTHING",params![name,name.to_lowercase()])?==1,"That collection already exists");
+                if !args["shotId"].is_null() {
+                    tx.execute(
+                        "INSERT INTO collection_shots VALUES(?1,?2)",
+                        params![tx.last_insert_rowid(), shot()?],
+                    )?;
+                }
+            }
+            "collections.delete" => {
+                ensure!(
+                    tx.execute("DELETE FROM collections WHERE id=?1", [collection()?])? == 1,
+                    "Collection unavailable"
+                );
+            }
+            "collections.setMembership" => {
+                let sql = if enabled()? {
+                    "INSERT INTO collection_shots VALUES(?1,?2) ON CONFLICT DO NOTHING"
+                } else {
+                    "DELETE FROM collection_shots WHERE collection_id=?1 AND shot_id=?2"
+                };
+                tx.execute(sql, params![collection()?, shot()?])?;
+            }
+            _ => anyhow::bail!("Unknown organization command"),
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn collections(&self) -> Result<Vec<Value>> {
+        let mut sql = self.db.prepare(
+            "SELECT c.id,c.name,m.shot_id FROM collections c
+            LEFT JOIN collection_shots m ON c.id=m.collection_id ORDER BY c.name_key,m.shot_id",
+        )?;
+        let mut rows = sql.query([])?;
+        let mut result = Vec::new();
+        let mut previous = None;
+        while let Some(row) = rows.next()? {
+            let id = row.get::<_, i64>(0)?;
+            if previous != Some(id) {
+                result.push(json!({"id":id,"name":row.get::<_,String>(1)?,"shotIds":[]}));
+                previous = Some(id);
+            }
+            if let Some(shot) = row.get::<_, Option<i64>>(2)? {
+                result.last_mut().unwrap()["shotIds"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!(shot));
+            }
+        }
+        Ok(result)
+    }
+
     pub fn snapshot(&self) -> Result<Value> {
         let mut items = vec![];
         let mut failed = vec![];
@@ -199,7 +297,7 @@ impl Library {
             .db
             .query_row("SELECT paused FROM settings", [], |r| r.get(0))?;
         Ok(
-            json!({"items":items,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
+            json!({"items":items,"collections":self.collections()?,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
         )
     }
     pub fn clean(&self) -> Result<()> {
@@ -217,8 +315,17 @@ impl Library {
                 && (path.extension().is_some_and(|x| x == "tmp")
                     || (path.extension().is_some_and(|x| x == "png") && !valid.contains(&id)))
             {
-                // A preview may still be open in WinUI. The next reconciliation retries cleanup.
-                let _ = fs::remove_file(path);
+                // Retry transient Windows sharing violations. Never report success
+                // for an exclusion while its cache file is still on disk.
+                for delay in [0, 30, 90, 180, 350] {
+                    thread::sleep(Duration::from_millis(delay));
+                    match fs::remove_file(&path) {
+                        Ok(()) => break,
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+                        Err(e) if delay == 350 => return Err(e.into()),
+                        Err(_) => continue,
+                    }
+                }
             }
         }
         Ok(())

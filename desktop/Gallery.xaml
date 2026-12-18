@@ -8,6 +8,7 @@
   <Grid x:Name="LibraryPane" Padding="20,14,20,10" RowSpacing="10">
    <Grid.KeyboardAccelerators>
     <KeyboardAccelerator Key="F5" Invoked="RefreshKey"/>
+    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchKey"/>
    </Grid.KeyboardAccelerators>
    <Grid.RowDefinitions>
     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -41,9 +42,16 @@
    </StackPanel>
    </ScrollViewer>
 
-    <Grid>
-     <TextBlock x:Name="LibraryTitle" Text="All screenshots" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="6">
+    <Grid ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Button Click="ToggleSidebar" AutomationProperties.Name="Toggle sidebar" ToolTipService.ToolTip="Toggle sidebar"><FontIcon Glyph="&#xE700;" FontSize="16"/></Button>
+     <TextBox x:Name="Search" Grid.Column="1" TextChanged="SearchChanged" PlaceholderText="Search filenames" AutomationProperties.Name="Search filenames" ToolTipService.ToolTip="Find screenshots (Ctrl+F)"/>
+     <Button Grid.Column="2" x:Name="ClearFilters" Click="ClearClick" Content="Clear filters" Visibility="Collapsed"/>
+    </Grid>
+    <Grid ColumnSpacing="8">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock x:Name="LibraryTitle" Text="All screenshots" FontSize="25" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="6">
       <Button Click="Inbox" AccessKey="I" ToolTipService.ToolTip="Open inbox" AutomationProperties.Name="Open inbox"><FontIcon Glyph="&#xE8B7;" FontSize="16"/></Button>
       <Button x:Name="Reload" Click="Refresh" Content="Refresh" AccessKey="R"/>
      </StackPanel>
@@ -52,7 +60,26 @@
     <TextBlock x:Name="Offline" TextWrapping="Wrap" MaxHeight="44" Visibility="Collapsed"/>
     <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed"/>
    </StackPanel>
-   <GridView x:Name="Shots" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
+   <SplitView x:Name="Navigation" Grid.Row="2" OpenPaneLength="194" DisplayMode="Inline" PaneBackground="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+    <SplitView.Pane>
+     <ScrollViewer Padding="8" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="5">
+       <Button x:Name="AllButton" Click="AllClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="All screenshots">
+        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xECA5;" FontSize="16"/><TextBlock Text="All screenshots"/></StackPanel>
+       </Button>
+       <Button x:Name="FavoritesButton" Click="FavoritesClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Favorites">
+        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE734;" FontSize="16"/><TextBlock Text="Favorites"/></StackPanel>
+       </Button>
+       <TextBlock Text="Collections" FontWeight="SemiBold" Margin="8,14,0,4"/>
+       <StackPanel x:Name="AlbumLinks" Spacing="4"/>
+       <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="New collection" HorizontalAlignment="Stretch"/>
+       <Button x:Name="DeleteAlbum" Click="DeleteClick" Content="Delete collection" Visibility="Collapsed" HorizontalAlignment="Stretch"/>
+      </StackPanel>
+     </ScrollViewer>
+    </SplitView.Pane>
+    <Grid>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <GridView x:Name="Shots" SelectionMode="None" IsItemClickEnabled="True"
       ItemsSource="{Binding Source={StaticResource TimelineView}}" ItemClick="OpenShot"
       SizeChanged="ResizeGallery" AutomationProperties.Name="Screenshots">
     <GridView.ItemsPanel>
@@ -86,6 +113,9 @@
        <Border CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
         <Image Stretch="Uniform" Loaded="LoadThumbnail" Unloaded="ReleaseThumbnail" DataContextChanged="ThumbnailChanged" ImageOpened="ThumbnailOpened" AutomationProperties.Name="{x:Bind Name}"/>
        </Border>
+       <Border Visibility="{x:Bind Star}" Background="#DD171A25" CornerRadius="12" Margin="6" Width="24" Height="24" VerticalAlignment="Top" HorizontalAlignment="Right">
+        <FontIcon Glyph="&#xE735;" FontSize="14" Foreground="#FFFFCC44" AutomationProperties.Name="Favorite"/>
+       </Border>
        <Grid Grid.Row="1" ColumnSpacing="6">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Location}"/>
@@ -95,6 +125,13 @@
      </DataTemplate>
     </GridView.ItemTemplate>
    </GridView>
+    <StackPanel x:Name="Pages" Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Visibility="Collapsed">
+     <Button Content="Previous" AutomationProperties.Name="Previous page" Click="PageBack" x:Name="PagePrev"/>
+     <TextBlock x:Name="PageLabel" VerticalAlignment="Center"/>
+     <Button Content="Next" AutomationProperties.Name="Next page" Click="PageForward" x:Name="PageNext"/>
+    </StackPanel>
+    </Grid>
+   </SplitView>
    <Grid Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="0,8,0,0">
     <TextBlock x:Name="Monitoring" VerticalAlignment="Center" Text="Connecting…"/>
     <Button x:Name="PauseButton" HorizontalAlignment="Right" Click="TogglePause" Content="Pause"/>
@@ -126,6 +163,10 @@
       <TextBlock x:Name="Dimensions"/>
       <TextBlock x:Name="LocalDate" TextWrapping="Wrap"/>
       <TextBlock x:Name="SourceText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+      <Button x:Name="FavoriteButton" Click="FavoriteClick" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="Collections" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <StackPanel x:Name="Memberships" Spacing="2"/>
+      <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="Create and add" HorizontalAlignment="Stretch"/>
       <TextBlock Text="Location" FontWeight="SemiBold" Margin="0,8,0,0"/>
       <TextBlock x:Name="LocationText" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
       <TextBlock x:Name="Notice" TextWrapping="Wrap"/>

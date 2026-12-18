@@ -22,6 +22,7 @@ public sealed partial class Gallery : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(980,720));
         Root.Loaded += Refresh;
         InitializeTimeline();
+        InitializeOrganizer();
 #if DEBUG
         ConfigureTestDisplay();
 #endif
@@ -82,13 +83,15 @@ public sealed partial class Gallery : Window
         {
             var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
             ShowFolders(data);
-            UpdateTimeline(data.Items);
-            Status.Text=data.Items.Length switch {0=>"Add a folder or copy screenshots into the inbox.",1=>"1 screenshot",_=>$"{data.Items.Length} screenshots"};
-            if(data.Failed.Length>0) Status.Text+=" · Could not read: "+string.Join(", ",data.Failed);
+            SetLibrary(data);
             Reload.Content=data.Offline.Length==0?"Refresh":"Retry";
             WatchAgent(pid);
         }
-        catch(LibraryException ex) { Status.Text=ex.Message; }
+        catch(LibraryException ex)
+        {
+            Status.Text=ex.Message;
+            if (Viewer.Visibility==Visibility.Visible) Notice.Text=ex.Message;
+        }
         catch(Exception ex)
         {
             Status.Text="Gallery unavailable. Reconnect to retry. "+ex.Message;

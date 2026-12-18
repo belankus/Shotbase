@@ -16,6 +16,7 @@ public sealed class Shot
     internal DateTimeOffset Local { get; }
     public string Name => Entry.Name;
     public string Location => Entry.Path;
+    public Visibility Star => Entry.Favorite ? Visibility.Visible : Visibility.Collapsed;
     public string Clock => Entry.FileTimeUtc > 0 ? Local.ToString("HH:mm") : "—";
     internal string Cache => Path.Combine(Agent.Home,"cache",Entry.Id+".png");
 
@@ -85,16 +86,24 @@ public sealed partial class Gallery
             // Freeze navigation while inspecting a screenshot. Drop removed items immediately.
             regroup=true;
             var byId=entries.ToDictionary(e=>e.Id);
-            if (ordered.Any(s=>!byId.TryGetValue(s.Entry.Id,out var entry)||entry!=s.Entry)) ClosePreview();
+            if (ordered.Any(s=>!byId.TryGetValue(s.Entry.Id,out var entry)||entry.Path!=s.Entry.Path||entry.Stamp!=s.Entry.Stamp)) ClosePreview();
+            else ShowMemberships(ordered[cursor].Entry.Id);
             return;
         }
         clockKey=key;
+        localToday=today;
         regroup=false;
-        ordered=entries.OrderByDescending(e=>e.FileTimeUtc).ThenByDescending(e=>e.Id)
+        ordered=Filtered(entries).OrderByDescending(e=>e.FileTimeUtc).ThenByDescending(e=>e.Id)
             .Select(e=>new Shot(e,zone)).ToList();
-        var groups=ordered.GroupBy(s=>s.Entry.FileTimeUtc>0?s.Local.Date:DateTime.MinValue)
+        RenderPage();
+    }
+
+    void RenderPage()
+    {
+        UpdateStatus();
+        var groups=ordered.Skip(page*PageSize).Take(PageSize).GroupBy(s=>s.Entry.FileTimeUtc>0?s.Local.Date:DateTime.MinValue)
             .Select(g=>new DayGroup{
-                Label=g.Key==today?"Today":g.Key==today.AddDays(-1)?"Yesterday":
+                Label=g.Key==localToday?"Today":g.Key==localToday.AddDays(-1)?"Yesterday":
                     g.Key==DateTime.MinValue?"Unknown date":g.Key.ToString("D",CultureInfo.CurrentCulture),
                 Items=g.ToList()
             }).ToList();
@@ -125,12 +134,33 @@ public sealed partial class Gallery
         if(sender is Image {Source: BitmapImage bitmap} image)
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(image,$"Preview {bitmap.PixelWidth} × {bitmap.PixelHeight}");
     }
-    static void BindThumbnail(Image image)
+    static async System.Threading.Tasks.Task<BitmapImage> ReadThumbnail(Shot shot)
+    {
+        // Keep exclusion and rename possible even while a visible tile is decoding.
+        using var file=new FileStream(shot.Cache,FileMode.Open,FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,4096,FileOptions.Asynchronous);
+        using var stream=file.AsRandomAccessStream();
+        var bitmap=new BitmapImage();
+        await bitmap.SetSourceAsync(stream);
+        return bitmap;
+    }
+
+    async void BindThumbnail(Image image)
     {
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(image,"");
-        image.Source=image.DataContext is Shot s ? new BitmapImage {
-            CreateOptions=BitmapCreateOptions.IgnoreImageCache,
-            UriSource=new Uri(s.Cache)
-        } : null;
+        image.Source=null;
+        if(image.DataContext is not Shot shot)return;
+        try
+        {
+            var bitmap=await ReadThumbnail(shot);
+            if(image.IsLoaded && ReferenceEquals(image.DataContext,shot))
+            {
+                image.Source=bitmap;
+                // A stream-backed bitmap may already be decoded when attached.
+                if(bitmap.PixelWidth>0 && bitmap.PixelHeight>0) ThumbnailOpened(image,null);
+            }
+        }
+        catch(Exception) when (!image.IsLoaded || !ReferenceEquals(image.DataContext,shot)) { }
+        catch(Exception ex) { Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(image,"Preview unavailable: "+ex.Message); }
     }
 }

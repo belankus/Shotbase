@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace Shotbase;
+
+public sealed partial class Gallery
+{
+    const int PageSize=60;
+    int page;
+    DateTime localToday;
+    Album[] albums=Array.Empty<Album>();
+    string[] failures=Array.Empty<string>();
+    // Positive values are persistent collection IDs.
+    const long All=0, Stars=-1;
+    long filter;
+    bool? wide;
+    bool resetting;
+
+    void InitializeOrganizer()
+    {
+        Root.SizeChanged+=(_,_)=>{
+            bool inline=Root.ActualWidth>=740;
+            if(wide==inline)return;
+            wide=inline;
+            Navigation.DisplayMode=inline?SplitViewDisplayMode.Inline:SplitViewDisplayMode.Overlay;
+            Navigation.IsPaneOpen=inline;
+        };
+    }
+
+    void ToggleSidebar(object sender,RoutedEventArgs e) => Navigation.IsPaneOpen=!Navigation.IsPaneOpen;
+    void SearchKey(KeyboardAccelerator sender,KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if(Viewer.Visibility==Visibility.Visible)return;
+        args.Handled=true;
+        Search.Focus(FocusState.Keyboard);
+        Search.SelectAll();
+    }
+
+    void SetLibrary(Listing data)
+    {
+        failures=data.Failed;
+        var incoming=data.Collections??Array.Empty<Album>();
+        if(albums.Length!=incoming.Length || albums.Zip(incoming).Any(pair=>
+            pair.First.Id!=pair.Second.Id || pair.First.Name!=pair.Second.Name ||
+            !pair.First.ShotIds.SequenceEqual(pair.Second.ShotIds))) regroup=true;
+        albums=incoming;
+        if(filter>0 && !albums.Any(a=>a.Id==filter)){filter=All;page=0;}
+        UpdateSidebar();
+        UpdateTimeline(data.Items);
+        UpdateStatus();
+    }
+
+    void UpdateSidebar()
+    {
+        var selected=albums.FirstOrDefault(a=>a.Id==filter);
+        LibraryTitle.Text=selected?.Name??(filter==Stars?"Favorites":"All screenshots");
+        ToolTipService.SetToolTip(LibraryTitle,LibraryTitle.Text);
+        var accent=(Style)Application.Current.Resources["AccentButtonStyle"];
+        AllButton.Style=filter==All?accent:null;
+        FavoritesButton.Style=filter==Stars?accent:null;
+        DeleteAlbum.Visibility=selected==null?Visibility.Collapsed:Visibility.Visible;
+        AlbumLinks.Children.Clear();
+        foreach(var album in albums)
+        {
+            var link=new Button {
+                HorizontalAlignment=HorizontalAlignment.Stretch,
+                HorizontalContentAlignment=HorizontalAlignment.Left,
+                Style=album.Id==filter?accent:null,
+                Content=new TextBlock { Text=album.Name,TextTrimming=TextTrimming.CharacterEllipsis }
+            };
+            AutomationProperties.SetName(link,album.Name);
+            ToolTipService.SetToolTip(link,album.Name);
+            link.Click+=(_,_)=>SelectFilter(album.Id);
+            AlbumLinks.Children.Add(link);
+        }
+    }
+
+    IEnumerable<Entry> Filtered(IEnumerable<Entry> entries)
+    {
+        var words=Search.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
+        var ids=albums.FirstOrDefault(a=>a.Id==filter)?.ShotIds.ToHashSet();
+        return entries.Where(e=>(filter!=Stars||e.Favorite) && (ids==null||ids.Contains(e.Id))
+            && words.All(word=>e.Name.Contains(word,StringComparison.OrdinalIgnoreCase)));
+    }
+
+    void UpdateStatus()
+    {
+        int count=ordered.Count;
+        bool filtered=filter!=All || !string.IsNullOrWhiteSpace(Search.Text);
+        ClearFilters.Visibility=filtered?Visibility.Visible:Visibility.Collapsed;
+        Status.Text=count switch {
+            0 when filtered=>"No matches",
+             0=>"Add a folder or copy screenshots into the inbox.",
+             1=>"1 screenshot", _=>$"{count} screenshots"
+        };
+        if(failures.Length>0) Status.Text+=" · Could not read: "+string.Join(", ",failures);
+        int pages=Math.Max(1,(count+PageSize-1)/PageSize);
+        page=Math.Clamp(page,0,pages-1);
+        Pages.Visibility=pages>1?Visibility.Visible:Visibility.Collapsed;
+        PageLabel.Text=$"{page+1} / {pages}";
+        PagePrev.IsEnabled=page>0;
+        PageNext.IsEnabled=page+1<pages;
+    }
+
+    void SelectFilter(long id)
+    {
+        filter=id;
+        if(wide==false)Navigation.IsPaneOpen=false;
+        UpdateSidebar();
+        Refilter();
+    }
+    void AllClick(object sender,RoutedEventArgs e)=>SelectFilter(All);
+    void FavoritesClick(object sender,RoutedEventArgs e)=>SelectFilter(Stars);
+    void SearchChanged(object sender,TextChangedEventArgs e)
+    {
+        if(!resetting && Shots!=null) Refilter();
+    }
+    void ClearClick(object sender,RoutedEventArgs e)
+    {
+        resetting=true;
+        Search.Text="";
+        resetting=false;
+        SelectFilter(All);
+    }
+    void Refilter()
+    {
+        page=0;
+        regroup=true;
+        UpdateTimeline(latest);
+        Scroller(Shots)?.ChangeView(null,0,null,true);
+    }
+    void ChangePage(int delta)
+    {
+        page+=delta;
+        RenderPage();
+        Scroller(Shots)?.ChangeView(null,0,null,true);
+    }
+    void PageBack(object sender,RoutedEventArgs e)=>ChangePage(-1);
+    void PageForward(object sender,RoutedEventArgs e)=>ChangePage(1);
+
+    async void NewAlbum(object sender,RoutedEventArgs e)
+    {
+        long? shotId=Viewer.Visibility==Visibility.Visible?ordered[cursor].Entry.Id:null;
+        var input=new TextBox { PlaceholderText="Collection name",MaxLength=64 };
+        AutomationProperties.SetName(input,"Collection name");
+        var dialog=new ContentDialog {
+            XamlRoot=Root.XamlRoot,Title="New collection",Content=input,
+            PrimaryButtonText="Create",CloseButtonText="Cancel",
+            DefaultButton=ContentDialogButton.Primary,IsPrimaryButtonEnabled=false
+        };
+        input.TextChanged+=(_,_)=>{
+            bool exists=albums.Any(a=>string.Equals(a.Name,input.Text.Trim(),StringComparison.OrdinalIgnoreCase));
+            dialog.IsPrimaryButtonEnabled=!string.IsNullOrWhiteSpace(input.Text)&&!exists;
+            input.Header=exists?"Name already in use":"Collection name";
+        };
+        if(await dialog.ShowAsync()==ContentDialogResult.Primary)
+            await Load("collections.create",new {name=input.Text.Trim(),shotId});
+    }
+
+    async void DeleteClick(object sender,RoutedEventArgs e)
+    {
+        var album=albums.FirstOrDefault(a=>a.Id==filter);
+        if(album==null)return;
+        var dialog=new ContentDialog {
+            XamlRoot=Root.XamlRoot,Title="Delete collection?",
+            Content=$"Delete “{album.Name}”? Your screenshots, favorites and other collections will stay intact.",
+            PrimaryButtonText="Delete",CloseButtonText="Cancel"
+        };
+        if(await dialog.ShowAsync()==ContentDialogResult.Primary)
+            await Load("collections.delete",new {collectionId=album.Id});
+    }
+
+    void ShowMemberships(long shotId)
+    {
+        var item=latest.FirstOrDefault(e=>e.Id==shotId);
+        if(item==null)return;
+        FavoriteButton.Content=item.Favorite?"★  Remove favorite":"☆  Add favorite";
+        AutomationProperties.SetName(FavoriteButton,item.Favorite?"Remove favorite":"Add favorite");
+        Memberships.Children.Clear();
+        foreach(var album in albums)
+        {
+            var check=new CheckBox {
+                Content=new TextBlock {Text=album.Name,TextWrapping=TextWrapping.Wrap},
+                IsChecked=album.ShotIds.Contains(shotId)
+            };
+            AutomationProperties.SetName(check,album.Name);
+            check.Click+=async (_,_)=>{
+                check.IsEnabled=false;
+                await Load("collections.setMembership",new {shotId,collectionId=album.Id,enabled=check.IsChecked==true});
+                if(Viewer.Visibility==Visibility.Visible)ShowMemberships(ordered[cursor].Entry.Id);
+            };
+            Memberships.Children.Add(check);
+        }
+    }
+
+    async void FavoriteClick(object sender,RoutedEventArgs e)
+    {
+        var item=latest.FirstOrDefault(x=>x.Id==ordered[cursor].Entry.Id);
+        if(item==null)return;
+        FavoriteButton.IsEnabled=false;
+        try { await Load("shots.favorite",new {shotId=item.Id,enabled=!item.Favorite}); }
+        finally { FavoriteButton.IsEnabled=true; }
+    }
+}

@@ -1,6 +1,7 @@
 use super::library::Library;
 use anyhow::Result;
 use rusqlite::Connection;
+use serde_json::json;
 use std::{env, fs, path::PathBuf};
 
 struct Fixture(PathBuf);
@@ -40,6 +41,107 @@ fn protocol_and_reopen() -> Result<()> {
             (480, 270)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn organize_restart_and_delete() -> Result<()> {
+    let dir = Fixture::new("organize")?;
+    let mut lib = Library::open(&dir.0)?;
+    let file = dir.0.join("Inbox/CODE review.png");
+    fs::copy("../../tests/fixtures/Alpine.png", &file)?;
+    let original = fs::read(&file)?;
+    lib.scan()?;
+    lib.organize("shots.favorite", &json!({"shotId":1,"enabled":true}))?;
+    lib.organize("collections.create", &json!({"name":" Alpha ","shotId":1}))?;
+    assert!(
+        lib.organize("collections.create", &json!({"name":"alpha"}))
+            .is_err()
+    );
+    assert!(
+        lib.organize("collections.create", &json!({"name":"  "}))
+            .is_err()
+    );
+    assert!(
+        lib.organize(
+            "collections.create",
+            &json!({"name":"Rollback","shotId":999})
+        )
+        .is_err()
+    );
+    lib.organize("collections.create", &json!({"name":"Beta"}))?;
+    let beta = lib.snapshot()?["collections"][1]["id"].clone();
+    for enabled in [true, false, true, true] {
+        lib.organize(
+            "collections.setMembership",
+            &json!({"collectionId":beta,"shotId":1,"enabled":enabled}),
+        )?;
+        assert_eq!(
+            lib.snapshot()?["collections"][1]["shotIds"]
+                .as_array()
+                .unwrap()
+                .len(),
+            enabled as usize
+        );
+    }
+    assert_eq!(lib.snapshot()?["collections"].as_array().unwrap().len(), 2);
+    lib.organize("collections.delete", &json!({"collectionId":1}))?;
+    drop(lib);
+    let mut lib = Library::open(&dir.0)?;
+    lib.scan()?;
+    let data = lib.snapshot()?;
+    assert_eq!(
+        data["collections"],
+        json!([{"id":beta,"name":"Beta","shotIds":[1]}])
+    );
+    assert_eq!(data["items"][0]["favorite"], true);
+    assert_eq!(original, fs::read(file)?);
+    Ok(())
+}
+
+#[test]
+fn exclusion_clears_private_metadata_and_cache() -> Result<()> {
+    let dir = Fixture::new("excluded")?;
+    let mut lib = Library::open(&dir.0)?;
+    let secret = dir.0.join("Inbox/excluded");
+    fs::create_dir(&secret)?;
+    let file = secret.join("private.png");
+    fs::copy("../../tests/fixtures/Alpine.png", &file)?;
+    lib.scan()?;
+    lib.organize("collections.create", &json!({"name":"One","shotId":1}))?;
+    lib.configure("exclusions.add", &secret)?;
+    lib.clean()?;
+    lib.scan()?;
+    assert_eq!(
+        lib.db
+            .query_row("SELECT count(*) FROM shots", [], |r| r.get::<_, i64>(0))?,
+        0
+    );
+    assert_eq!(lib.snapshot()?["collections"][0]["shotIds"], json!([]));
+    assert_eq!(fs::read_dir(&lib.cache)?.count(), 0);
+    assert!(file.exists());
+    assert!(
+        !fs::read_dir(&dir.0)?
+            .flatten()
+            .any(|f| f.path().extension().is_some_and(|s| s == "log"))
+    );
+    Ok(())
+}
+
+#[test]
+fn migrate_v2_retains_favorites() -> Result<()> {
+    let dir = Fixture::new("v2")?;
+    let db = Connection::open(dir.0.join("library.db"))?;
+    db.execute_batch(include_str!("../schema.sql"))?;
+    db.execute_batch(include_str!("../migrate2.sql"))?;
+    db.execute(
+        "INSERT INTO shots(root,path,favorite) VALUES(1,'offline.png',1)",
+        [],
+    )?;
+    drop(db);
+    let lib = Library::open(&dir.0)?;
+    assert!(dir.0.join("library.v2.backup.db").is_file());
+    assert_eq!(lib.snapshot()?["items"][0]["favorite"], true);
     Ok(())
 }
 

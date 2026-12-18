@@ -25,7 +25,9 @@ function Check-Calendar {
  if($visible[0].Current.Name -ne 'Latest.png' -or $visible[1].Current.Name -ne 'Earlier.png'){throw 'Bad order'}
  'PASS Local midnight and newest first'
  Wait-Check 'Thumbnail actually decoded' {
-  Get-Elements | Where-Object {$_.Current.Name -eq 'Latest.png' -and $_.Current.HelpText -like 'Preview *'}
+  $pic=Get-Elements | Where-Object {$_.Current.Name -eq 'Latest.png' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Image} | Select-Object -First 1
+  if($pic.Current.HelpText -like 'Preview unavailable*'){throw $pic.Current.HelpText}
+  $pic.Current.HelpText -match '^Preview [1-9][0-9]* × [1-9][0-9]*$'
  }
  $visible[0].SetFocus()
  Press 13

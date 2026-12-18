@@ -60,6 +60,7 @@ public sealed partial class Gallery
         cursor=index;
         int token=++revision;
         var shot=ordered[index];
+        ShowMemberships(shot.Entry.Id);
         Previous.IsEnabled=index>0;
         Next.IsEnabled=index<ordered.Count-1;
         Position.Text=$"{index+1} / {ordered.Count}";
@@ -89,7 +90,17 @@ public sealed partial class Gallery
         catch(Exception)
         {
             if(token!=revision)return;
-            Full.Source=new BitmapImage(new Uri(shot.Cache));
+            try
+            {
+                var cached=await ReadThumbnail(shot);
+                if(token!=revision)return;
+                Full.Source=cached;
+            }
+            catch(Exception)
+            {
+                if(token==revision)Notice.Text="Preview unavailable.";
+                return;
+            }
             Notice.Text="Original unavailable. Showing cached thumbnail.";
             Dimensions.Text="Cached preview";
         }

@@ -11,7 +11,8 @@ namespace Shotbase;
 
 record Entry(long Id, string Name, string Thumbnail, string Path, bool Favorite, string Stamp,
              long FileTimeUtc, string TimeSource);
-record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused);
+record Album(long Id, string Name, long[] ShotIds);
+record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused, Album[] Collections);
 class LibraryException(string message) : Exception(message);
 
 static class Agent

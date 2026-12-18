@@ -111,6 +111,15 @@ impl Monitor {
         match method {
             "shots.list" => {}
             "library.snapshot" => return self.lib.snapshot(),
+            "shots.favorite"
+            | "collections.create"
+            | "collections.delete"
+            | "collections.setMembership" => {
+                self.lib.organize(method, params)?;
+                self.previous = self.lib.snapshot()?;
+                tray::signal("refresh");
+                return Ok(self.previous.clone());
+            }
             "indexing.pause" => pause(
                 params["paused"]
                     .as_bool()
