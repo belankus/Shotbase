@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$TrayHelpersOnly)
 . "$PSScriptRoot\M0.ps1" -BuildFolder $BuildFolder -HelpersOnly
 Add-Type @'
 using System;
@@ -18,7 +18,7 @@ public static class TrayTest {
         GetWindowThreadProcessId(h,out var pid);
         if(pid!=agentPid) continue;
         var menu=SendMessage(h,0x1e1,0,0);
-        var items=new string[8];
+        var items=new string[9];
         for(int i=0;i<items.Length;i++){
             var text=new System.Text.StringBuilder(128);
             GetMenuString(menu,i,text,128,0x400);
@@ -63,6 +63,7 @@ function Wait-Reopen {
  }
  $script:ui=Get-Process -Id $child.ProcessId
 }
+if($TrayHelpersOnly){return}
 try {
  Copy-Item "$PSScriptRoot\fixtures\Alpine.png" $inbox
  Start-Gallery '1 screenshot'
@@ -70,8 +71,8 @@ try {
  Wait-Check 'Shell icon exists' { [TrayTest]::Icon($tray,1) }
  Send-Tray 32769 1 517 # WM_RBUTTONUP
  try {
-  Wait-Check 'Context menu and manual status' {
-   [TrayTest]::Menu($agent.ProcessId) -eq 'Ready · Manual scan||Open Shotbase|Open Screenshot Folder|Rescan Library||Settings|Quit Shotbase'
+  Wait-Check 'Context menu and monitoring status' {
+   [TrayTest]::Menu($agent.ProcessId) -eq 'Monitoring active||Open Shotbase|Open Screenshot Folder|Pause Monitoring|Rescan Library||Settings|Quit Shotbase'
   }
  } finally { Send-Tray 31 0 0 } # WM_CANCELMODE
  $other=Start-Process $exe -PassThru

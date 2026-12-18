@@ -1,6 +1,6 @@
 # <img src="assets/shotbase.svg" width="40" alt=""> Shotbase
 
-Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent scans one inbox, indexes PNG and JPEG files in SQLite and generates previews. A C# WinUI 3 gallery requests the list over a local named pipe.
+Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
 
 ## Build and run
 
@@ -14,13 +14,17 @@ dotnet build desktop/Shotbase.slnx -p:Platform=x64
 & (Get-Item desktop/bin/x64/Debug/*/win-x64/Shotbase.exe).FullName
 ```
 
-Choose **Open inbox**, copy screenshots there and press **F5** or **Refresh**. The default folder is %LOCALAPPDATA%/Shotbase/Inbox. The agent writes library.db and cache beside the inbox. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox or **Add folder** to monitor an existing screenshot directory. Confirm the folder to include PNG and JPEG files in all its subfolders. The agent rejects overlapping roots and skips reparse points. Changes appear without pressing F5.
+
+Under **Settings**, exclude a subfolder or remove a folder. Removing it clears the associated active index entries and previews while keeping originals. When a drive is unavailable, Shotbase keeps its index and automatically checks for reconnection. **Retry** checks immediately.
+
+The agent stores library.db and cache beside the inbox. On first upgrade from M0/M1.1 it saves a separate library.v1.backup.db that can contain old file names. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
 ## System tray
 
 Closing the gallery leaves the agent running. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. **Settings** lets you choose the app theme. The tray icon follows the system taskbar theme.
 
-Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**. Scanning is manual until the folder watcher is available.
+**Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
 
 ## Verification
 
@@ -30,12 +34,16 @@ cargo test --locked --manifest-path engine/Cargo.toml
 cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings
 pwsh -NoProfile -File tests/M0.ps1
 pwsh -NoProfile -File tests/M11.ps1
+pwsh -NoProfile -File tests/M12.ps1
+pwsh -NoProfile -File tests/Picker.ps1
 ```
 
 Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
 
 The M1.1 suite also opens a temporary inbox in Explorer, checks tray commands and process lifetimes, and removes only its own test icon before simulating the TaskbarCreated broadcast. It does not restart Explorer.
 
+M12 creates a temporary drive mapping with SUBST pointed at test data and removes the mapping after the test. Picker exercises the Windows folder picker and both outcomes of the removal dialog.
+
 ## Prototype limits
 
-The inbox is flat. Refresh rescans the entire folder and regenerates thumbnails. The UI loads the complete list. No file watcher, background reconciliation, pagination, OCR or source application detection yet. Removed files are hidden but cached previews and index rows are retained. Use synthetic images for testing. See shared/protocol/list.jsonl for the M0 request and response.
+The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI loads the complete list. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. Pagination, OCR and source application detection are planned. See shared/protocol for sample messages.

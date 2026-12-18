@@ -9,6 +9,7 @@
   <StackPanel Orientation="Horizontal" Spacing="10">
    <Image Source="ms-appx:///Assets/shotbase.png" Width="34" Height="34" AutomationProperties.AccessibilityView="Raw"/>
    <TextBlock Text="Shotbase" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
+   <Button Content="Add folder" Click="AddFolder" AccessKey="A" ToolTipService.ToolTip="Index PNG and JPEG files, including subfolders"/>
   </StackPanel>
   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
    <Button Click="Inbox" Content="Open inbox" AccessKey="I"/>
@@ -16,7 +17,8 @@
    <Button Click="ToggleSettings" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings"><FontIcon Glyph="&#xE713;" FontSize="16"/></Button>
   </StackPanel>
   <StackPanel Grid.Row="2" Spacing="4">
-   <StackPanel x:Name="Preferences" Visibility="Collapsed" Spacing="6" Margin="0,0,0,12">
+   <ScrollViewer x:Name="Preferences" Visibility="Collapsed" MaxHeight="220" Margin="0,0,0,8">
+   <StackPanel Spacing="6">
     <TextBlock Text="Settings" Style="{StaticResource SubtitleTextBlockStyle}"/>
     <ComboBox Header="App theme" x:Name="ThemeChoice" SelectionChanged="ThemeChanged">
      <ComboBoxItem Content="Use system setting"/>
@@ -24,7 +26,19 @@
      <ComboBoxItem Content="Dark"/>
     </ComboBox>
     <TextBlock Text="Closing the gallery keeps Shotbase in the system tray. Use Quit Shotbase to exit." TextWrapping="Wrap"/>
+    <TextBlock Text="Screenshot folders" FontWeight="SemiBold"/>
+    <TextBlock Text="All PNG and JPEG files in these folders and their subfolders are indexed locally." TextWrapping="Wrap"/>
+    <StackPanel x:Name="Folders" Spacing="6"/>
+    <Button Content="Exclude subfolder" Click="ExcludeFolder"/>
+    <StackPanel x:Name="Exclusions" Spacing="6"/>
    </StackPanel>
+   </ScrollViewer>
+   <StackPanel Orientation="Horizontal" Spacing="10">
+    <TextBlock x:Name="Monitoring" VerticalAlignment="Center" Text="Connecting…"/>
+    <Button x:Name="PauseButton" Click="TogglePause" Content="Pause"/>
+   </StackPanel>
+   <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed"/>
+   <TextBlock x:Name="Offline" TextWrapping="Wrap" MaxHeight="44" Visibility="Collapsed"/>
    <TextBlock Text="All screenshots" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
    <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.AutomationId="Status" AutomationProperties.LiveSetting="Polite"/>
   </StackPanel>

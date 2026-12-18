@@ -1,12 +1,4 @@
-use std::{
-    env, io,
-    process::Command,
-    ptr::null_mut,
-    sync::{
-        OnceLock,
-        atomic::{AtomicU8, Ordering},
-    },
-};
+use std::{env, io, process::Command, ptr::null_mut, sync::OnceLock};
 use windows_sys::{
     Win32::{
         Foundation::*,
@@ -18,7 +10,9 @@ use windows_sys::{
 
 static PROFILE: OnceLock<String> = OnceLock::new();
 static TASKBAR: OnceLock<u32> = OnceLock::new();
-static STATUS: AtomicU8 = AtomicU8::new(0);
+use crate::monitor;
+const PAUSE: usize = 6;
+const INTERRUPT: usize = 7;
 const TRAY: u32 = WM_APP + 1;
 const OPEN: usize = 1;
 const FOLDER: usize = 2;
@@ -30,7 +24,10 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
-fn signal(action: &str) -> bool {
+pub fn signal(action: &str) -> bool {
+    if PROFILE.get().is_none() {
+        return false;
+    }
     let key = wide(&format!("{}-{action}", PROFILE.get().unwrap()));
     // The UI owns these auto-reset events. A missing handle means it is closed.
     unsafe {
@@ -68,14 +65,9 @@ fn dispatch(hwnd: HWND, id: usize) {
                 SW_SHOWNORMAL,
             );
         },
-        RESCAN => {
-            if !signal("refresh") && STATUS.swap(1, Ordering::SeqCst) != 1 {
-                std::thread::spawn(|| {
-                    let ok = env::current_dir().is_ok_and(|p| super::index(&p).is_ok());
-                    STATUS.store(if ok { 2 } else { 3 }, Ordering::SeqCst);
-                });
-            }
-        }
+        RESCAN => monitor::rescan(),
+        PAUSE => monitor::pause(!monitor::paused()),
+        INTERRUPT => monitor::pause(true),
         QUIT => {
             signal("quit");
             unsafe {
@@ -87,15 +79,11 @@ fn dispatch(hwnd: HWND, id: usize) {
 }
 
 fn menu(hwnd: HWND) {
-    let status = if super::SCAN.try_lock().is_err() {
-        "Scanning…"
+    let status = monitor::status();
+    let action = if monitor::paused() {
+        "Resume Monitoring"
     } else {
-        match STATUS.load(Ordering::SeqCst) {
-            1 => "Scanning…",
-            2 => "Rescan complete",
-            3 => "Rescan failed",
-            _ => "Ready · Manual scan",
-        }
+        "Pause Monitoring"
     };
     unsafe {
         let m = CreatePopupMenu();
@@ -107,6 +95,7 @@ fn menu(hwnd: HWND) {
             (0, ""),
             (OPEN, "Open Shotbase"),
             (FOLDER, "Open Screenshot Folder"),
+            (PAUSE, action),
             (RESCAN, "Rescan Library"),
             (0, ""),
             (SETTINGS, "Settings"),
@@ -114,7 +103,13 @@ fn menu(hwnd: HWND) {
         ] {
             AppendMenuW(
                 m,
-                if id == 0 { MF_SEPARATOR } else { MF_STRING },
+                if id == 0 {
+                    MF_SEPARATOR
+                } else if id == RESCAN && monitor::paused() {
+                    MF_GRAYED
+                } else {
+                    MF_STRING
+                },
                 id,
                 wide(label).as_ptr(),
             );

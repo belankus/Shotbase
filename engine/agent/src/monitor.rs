@@ -1,0 +1,210 @@
+use crate::{library::Library, tray};
+use anyhow::{Result, ensure};
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering::SeqCst},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+static PAUSED: AtomicBool = AtomicBool::new(false);
+static DIRTY: AtomicBool = AtomicBool::new(false);
+static FORCE: AtomicBool = AtomicBool::new(false);
+static ERROR: AtomicBool = AtomicBool::new(false);
+static OFFLINE: AtomicBool = AtomicBool::new(false);
+static SCANNING: AtomicBool = AtomicBool::new(false);
+static LIBRARY: Mutex<Option<Monitor>> = Mutex::new(None);
+
+pub fn paused() -> bool {
+    PAUSED.load(SeqCst)
+}
+pub fn pause(value: bool) {
+    PAUSED.store(value, SeqCst);
+    rescan()
+}
+pub fn rescan() {
+    FORCE.store(true, SeqCst)
+}
+pub fn status() -> &'static str {
+    if paused() {
+        "Monitoring paused"
+    } else if SCANNING.load(SeqCst) {
+        "Scanning…"
+    } else if ERROR.load(SeqCst) {
+        "Scan failed · Retry"
+    } else if OFFLINE.load(SeqCst) {
+        "Folder unavailable"
+    } else {
+        "Monitoring active"
+    }
+}
+
+pub(crate) struct Monitor {
+    lib: Library,
+    watches: HashMap<PathBuf, RecommendedWatcher>,
+    retry: bool,
+    previous: Value,
+}
+
+impl Monitor {
+    pub(crate) fn open(home: &Path) -> Result<Self> {
+        Ok(Self {
+            lib: Library::open(home)?,
+            watches: HashMap::new(),
+            retry: false,
+            previous: Value::Null,
+        })
+    }
+    fn attach(&mut self) -> Result<()> {
+        let paths = self.lib.roots()?;
+        self.watches
+            .retain(|p, _| !paused() && p.is_dir() && paths.iter().any(|(_, v)| v == p));
+        for (_, p) in paths {
+            if paused() || self.watches.contains_key(&p) || !crate::library::plain_dir(&p) {
+                continue;
+            }
+            // A single dirty bit bounds the queue even when Explorer copies thousands of files.
+            let mut watcher =
+                notify::recommended_watcher(|event: notify::Result<notify::Event>| {
+                    if !paused() && !matches!(event,Ok(ref e) if e.kind.is_access()) {
+                        DIRTY.store(true, SeqCst)
+                    }
+                })?;
+            if watcher.watch(&p, RecursiveMode::Recursive).is_ok() {
+                self.watches.insert(p, watcher);
+            }
+        }
+        Ok(())
+    }
+
+    fn update(&mut self) -> Result<Value> {
+        self.lib
+            .db
+            .execute("UPDATE settings SET paused=?1 WHERE paused!=?1", [paused()])?;
+        self.attach()?;
+        if !paused() {
+            SCANNING.store(true, SeqCst);
+            let outcome = self.lib.scan();
+            SCANNING.store(false, SeqCst);
+            self.retry = outcome?;
+        }
+        let snapshot = self.lib.snapshot()?;
+        OFFLINE.store(
+            snapshot["offline"] != json!([])
+                || (!paused() && self.watches.len() != self.lib.roots()?.len()),
+            SeqCst,
+        );
+        ERROR.store(false, SeqCst);
+        Ok(snapshot)
+    }
+
+    pub(crate) fn command(&mut self, req: &Value) -> Result<Value> {
+        ensure!(req["v"] == 1, "Invalid protocol");
+        let method = req["method"].as_str().unwrap_or_default();
+        let params = &req["params"];
+        match method {
+            "shots.list" => {}
+            "library.snapshot" => return self.lib.snapshot(),
+            "indexing.pause" => pause(
+                params["paused"]
+                    .as_bool()
+                    .ok_or_else(|| anyhow::anyhow!("Missing paused"))?,
+            ),
+            "roots.add" | "roots.remove" | "exclusions.add" | "exclusions.remove" => {
+                self.lib.configure(
+                    method,
+                    Path::new(params["path"].as_str().unwrap_or_default()),
+                )?;
+                self.lib.clean()?;
+            }
+            _ => anyhow::bail!("Unknown request"),
+        }
+        let state = self.update()?;
+        if self.retry && !paused() {
+            DIRTY.store(true, SeqCst);
+        }
+        if method != "shots.list" {
+            tray::signal("refresh");
+        }
+        self.previous = state.clone();
+        Ok(state)
+    }
+}
+
+pub fn reply(req: Value) -> Value {
+    let id = &req["id"];
+    let mut lock = LIBRARY.lock().unwrap();
+    match lock.as_mut().unwrap().command(&req) {
+        Ok(result) => json!({"v":1,"id":id,"result":result}),
+        Err(e) => json!({"v":1,"id":id,"error":{"code":"LIBRARY_ERROR","message":e.to_string()}}),
+    }
+}
+
+pub fn start(home: &Path) -> Result<()> {
+    let monitor = Monitor::open(home)?;
+    PAUSED.store(
+        monitor
+            .lib
+            .db
+            .query_row("SELECT paused FROM settings", [], |r| r.get(0))?,
+        SeqCst,
+    );
+    *LIBRARY.lock().unwrap() = Some(monitor);
+    thread::spawn(|| {
+        let mut last = Instant::now();
+        let mut pending = None;
+        let mut retries = 0;
+        let mut probe = Instant::now();
+        loop {
+            thread::sleep(Duration::from_millis(100));
+            if DIRTY.swap(false, SeqCst) {
+                pending = Some(Instant::now());
+                retries = 0
+            }
+            let force = FORCE.swap(false, SeqCst);
+            if !paused() && probe.elapsed() >= Duration::from_secs(1) {
+                probe = Instant::now();
+                if let Ok(guard) = LIBRARY.try_lock()
+                    && guard.as_ref().unwrap().watches.keys().any(|p| !p.is_dir())
+                {
+                    rescan();
+                }
+            }
+            let interval = if OFFLINE.load(SeqCst) { 2 } else { 30 };
+            if !force
+                && (paused()
+                    || (!pending.is_some_and(|t| t.elapsed() >= Duration::from_millis(250))
+                        && last.elapsed() < Duration::from_secs(interval)))
+            {
+                continue;
+            }
+            pending = None;
+            let mut guard = LIBRARY.lock().unwrap();
+            let m = guard.as_mut().unwrap();
+            match m.update() {
+                Ok(state) => {
+                    if force || state != m.previous || m.retry {
+                        tray::signal("refresh");
+                    }
+                    m.previous = state;
+                    if m.retry && retries < 3 {
+                        retries += 1;
+                        pending = Some(Instant::now())
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ERROR.store(true, SeqCst);
+                }
+            }
+            last = Instant::now();
+        }
+    });
+    Ok(())
+}

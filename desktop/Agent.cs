@@ -9,11 +9,23 @@ using System.Threading;
 
 namespace Shotbase;
 
-record Entry(long Id, string Name, string Thumbnail);
-record Listing(Entry[] Items, string[] Failed);
+record Entry(long Id, string Name, string Thumbnail, string Path, bool Favorite, string Stamp);
+record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused);
+class LibraryException(string message) : Exception(message);
 
 static class Agent
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr FindWindow(string cls,string title);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window,uint message,IntPtr w,IntPtr l);
+
+    // A long scan may own the pipe. Use the tray thread for out-of-band pause.
+    internal static bool InterruptScan()
+    {
+        var hwnd=FindWindow("Shotbase.Tray",Pipe);
+        return hwnd!=IntPtr.Zero && PostMessage(hwnd,0x111,7,0);
+    }
     internal static readonly string Home = Environment.GetEnvironmentVariable("SHOTBASE_HOME")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase");
     internal static readonly string Inbox = Path.Combine(Home, "Inbox");
@@ -23,9 +35,9 @@ static class Agent
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int id);
 
-    internal static async Task<(Listing Data, int Pid)> ListAsync()
+    internal static async Task<(Listing Data, int Pid)> RequestAsync(string method, object parameters)
     {
-        Directory.CreateDirectory(Inbox);
+        Directory.CreateDirectory(Home);
         using var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try { await pipe.ConnectAsync(350); }
@@ -38,12 +50,15 @@ static class Agent
         // Capture the PID before the server flushes and disconnects the response.
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out int pid))
             throw new IOException("Agent disconnected");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await pipe.WriteAsync("{\"v\":1,\"id\":\"m0\",\"method\":\"shots.list\",\"params\":{}}\n"u8.ToArray(),timeout.Token);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        string request=JsonSerializer.Serialize(new {v=1,id="gallery",method,@params=parameters});
+        await pipe.WriteAsync(System.Text.Encoding.UTF8.GetBytes(request+"\n"),timeout.Token);
         using var reader = new StreamReader(pipe);
         using var doc = JsonDocument.Parse(await reader.ReadLineAsync(timeout.Token) ?? throw new IOException());
         var root = doc.RootElement;
-        if (!root.TryGetProperty("result",out var result) || root.GetProperty("id").GetString()!="m0")
+        if(root.TryGetProperty("error",out var error))
+            throw new LibraryException(error.GetProperty("message").GetString());
+        if (!root.TryGetProperty("result",out var result) || root.GetProperty("id").GetString()!="gallery")
             throw new IOException("Index unavailable");
         return (result.Deserialize<Listing>(new JsonSerializerOptions(JsonSerializerDefaults.Web)),pid);
     }

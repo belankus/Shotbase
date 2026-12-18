@@ -1,0 +1,7 @@
+{"v":1,"id":"add","method":"roots.add","params":{"path":"C:\\Screenshots"}}
+{"v":1,"id":"exclude","method":"exclusions.add","params":{"path":"C:\\Screenshots\\Private"}}
+{"v":1,"id":"pause","method":"indexing.pause","params":{"paused":true}}
+{"v":1,"id":"read","method":"library.snapshot","params":{}}
+{"v":1,"id":"resume","method":"indexing.pause","params":{"paused":false}}
+{"v":1,"id":"include","method":"exclusions.remove","params":{"path":"C:\\Screenshots\\Private"}}
+{"v":1,"id":"remove","method":"roots.remove","params":{"path":"C:\\Screenshots"}}

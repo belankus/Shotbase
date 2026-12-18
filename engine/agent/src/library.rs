@@ -1,0 +1,401 @@
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+use std::{
+    collections::HashSet,
+    fs, io,
+    os::windows::{fs::MetadataExt, io::AsRawHandle},
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
+};
+
+pub struct Library {
+    pub db: Connection,
+    pub cache: PathBuf,
+}
+
+fn key(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+fn overlaps(a: &Path, b: &Path) -> bool {
+    let (a, b) = (key(a), key(b));
+    a.starts_with(&b) || b.starts_with(&a)
+}
+pub fn plain_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .is_ok_and(|m| m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0)
+}
+fn strings(db: &Connection, sql: &str) -> Result<Vec<PathBuf>> {
+    Ok(db
+        .prepare(sql)?
+        .query_map([], |r| r.get::<_, String>(0).map(PathBuf::from))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+impl Library {
+    pub fn open(home: &Path) -> Result<Self> {
+        let cache = home.join("cache");
+        fs::create_dir_all(&cache)?;
+        ensure!(plain_dir(&cache), "Unsafe cache folder");
+        let mut db = Connection::open(home.join("library.db"))?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))?;
+        ensure!(version <= 2, "Newer database version");
+        if version == 0 {
+            db.execute_batch(include_str!("../schema.sql"))?;
+        }
+        if version < 2 {
+            if version == 1 {
+                let backup = home.join("library.v1.backup.db");
+                if !backup.exists() {
+                    db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+                }
+            }
+            fs::create_dir_all(home.join("Inbox"))?;
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate2.sql"))?;
+            tx.execute(
+                "UPDATE roots SET path=?1",
+                [home.join("Inbox").to_string_lossy()],
+            )?;
+            tx.execute(
+                "UPDATE shots SET path=?1||path",
+                [format!("{}\\", home.display())],
+            )?;
+            tx.commit()?;
+        }
+        Ok(Self { db, cache })
+    }
+    pub fn roots(&self) -> Result<Vec<(i64, PathBuf)>> {
+        Ok(self
+            .db
+            .prepare("SELECT id,path FROM roots ORDER BY id")?
+            .query_map([], |r| {
+                Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?)))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn exclusions(&self) -> Result<Vec<PathBuf>> {
+        strings(&self.db, "SELECT path FROM exclusions ORDER BY path")
+    }
+    pub fn configure(&mut self, method: &str, path: &Path) -> Result<()> {
+        let roots = self.roots()?;
+        let text = path
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("Invalid path"))?;
+        match method {
+            "roots.remove" => {
+                ensure!(
+                    self.db.execute("DELETE FROM roots WHERE path=?1", [text])? == 1,
+                    "Unknown folder"
+                );
+            }
+            "exclusions.remove" => {
+                ensure!(
+                    self.db
+                        .execute("DELETE FROM exclusions WHERE path=?1", [text])?
+                        == 1,
+                    "Unknown exclusion"
+                );
+            }
+            "roots.add" | "exclusions.add" => {
+                ensure!(
+                    path.is_absolute()
+                        && plain_dir(path)
+                        && !path
+                            .components()
+                            .any(|c| matches!(c, std::path::Component::ParentDir)),
+                    "Folder unavailable"
+                );
+                let canonical = path.canonicalize()?;
+                let home = self.cache.parent().unwrap();
+                if method == "roots.add" {
+                    ensure!(
+                        !overlaps(&canonical, &home.canonicalize()?)
+                            || key(path) == key(&home.join("Inbox")),
+                        "Cannot monitor the library data folder"
+                    );
+                    for (_, root) in roots {
+                        ensure!(
+                            !overlaps(path, &root)
+                                && !overlaps(&canonical, &root.canonicalize().unwrap_or(root)),
+                            "Folder overlaps an existing folder"
+                        );
+                    }
+                    self.db
+                        .execute("INSERT INTO roots(path) VALUES(?1)", [text])?;
+                } else {
+                    let (id, _) = roots
+                        .iter()
+                        .find(|(_, p)| key(path).starts_with(key(p)) && key(path) != key(p))
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("Choose a subfolder of a monitored folder")
+                        })?;
+                    let tx = self.db.transaction()?;
+                    tx.execute(
+                        "INSERT INTO exclusions(root,path) VALUES(?1,?2)",
+                        params![id, text],
+                    )?;
+                    // Excluding a folder must purge its index even while paused.
+                    let excluded = key(path);
+                    for original in strings(&tx, "SELECT path FROM shots")? {
+                        if key(&original).starts_with(&excluded) {
+                            tx.execute(
+                                "DELETE FROM shots WHERE path=?1",
+                                [original.to_string_lossy()],
+                            )?;
+                        }
+                    }
+                    tx.commit()?;
+                }
+            }
+            _ => anyhow::bail!("Unknown folder action"),
+        }
+        Ok(())
+    }
+    pub fn snapshot(&self) -> Result<Value> {
+        let mut items = vec![];
+        let mut failed = vec![];
+        let mut stmt = self
+            .db
+            .prepare("SELECT id,path,valid,favorite,stamp FROM shots ORDER BY id DESC")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: i64 = row.get(0)?;
+            let path: String = row.get(1)?;
+            let name = Path::new(&path)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            if row.get::<_, bool>(2)? {
+                items.push(json!({"id":id,"name":name,"path":path,"favorite":row.get::<_,bool>(3)?,"stamp":row.get::<_,String>(4)?,"thumbnail":format!("{id}.png")}));
+            } else {
+                failed.push(name.into_owned());
+            }
+        }
+        let roots = strings(&self.db, "SELECT path FROM roots ORDER BY id")?;
+        let offline = strings(&self.db, "SELECT path FROM roots WHERE offline=1")?;
+        let paused: bool = self
+            .db
+            .query_row("SELECT paused FROM settings", [], |r| r.get(0))?;
+        Ok(
+            json!({"items":items,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
+        )
+    }
+    pub fn clean(&self) -> Result<()> {
+        let valid: HashSet<i64> = self
+            .db
+            .prepare("SELECT id FROM shots WHERE valid=1")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for file in fs::read_dir(&self.cache)? {
+            let path = file?.path();
+            if let Some(id) = path
+                .file_stem()
+                .and_then(|x| x.to_str())
+                .and_then(|x| x.parse::<i64>().ok())
+                && (path.extension().is_some_and(|x| x == "tmp")
+                    || (path.extension().is_some_and(|x| x == "png") && !valid.contains(&id)))
+            {
+                // A preview may still be open in WinUI. The next reconciliation retries cleanup.
+                let _ = fs::remove_file(path);
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Candidate {
+    root: i64,
+    path: PathBuf,
+    stamp: String,
+}
+fn stamp(m: &fs::Metadata) -> String {
+    format!("{}:{}:{}", m.creation_time(), m.last_write_time(), m.len())
+}
+
+fn enumerate(
+    root: i64,
+    path: &Path,
+    excluded: &[PathBuf],
+    files: &mut Vec<Candidate>,
+) -> io::Result<()> {
+    for entry in fs::read_dir(path)? {
+        if super::monitor::paused() {
+            break;
+        }
+        let entry = entry?;
+        let path = entry.path();
+        let m = entry.metadata()?;
+        if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            continue;
+        }
+        if m.is_dir() {
+            if !excluded.iter().any(|p| key(p) == key(&path)) {
+                enumerate(root, &path, excluded, files)?
+            }
+        } else if m.is_file()
+            && matches!(
+                path.extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "png" | "jpg" | "jpeg"
+            )
+        {
+            files.push(Candidate {
+                root,
+                path,
+                stamp: stamp(&m),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn open_stable(file: &Candidate) -> Option<(fs::File, String)> {
+    for delay in [0, 80, 160, 320] {
+        if super::monitor::paused() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(delay));
+        if let Ok(f) = fs::File::open(&file.path) {
+            if stamp(&f.metadata().ok()?) != file.stamp {
+                return None;
+            }
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            // Volume + file index survives a rename. Creation time reduces false matches on ID reuse.
+            let identity = if unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut info) }
+                != 0
+                && (info.nFileIndexHigh != 0 || info.nFileIndexLow != 0)
+            {
+                format!(
+                    "{}:{}:{}:{}:{}",
+                    info.dwVolumeSerialNumber,
+                    info.nFileIndexHigh,
+                    info.nFileIndexLow,
+                    info.ftCreationTime.dwHighDateTime,
+                    info.ftCreationTime.dwLowDateTime
+                )
+            } else {
+                String::new()
+            };
+            return Some((f, identity));
+        }
+    }
+    None
+}
+
+fn preview(f: fs::File, path: &Path) -> Result<image::DynamicImage> {
+    let mut reader = image::ImageReader::with_format(
+        io::BufReader::new(f),
+        image::ImageFormat::from_path(path)?,
+    );
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    Ok(reader.decode()?.thumbnail(480, 480))
+}
+
+impl Library {
+    // Take one metadata snapshot for the burst, then wait once for all changed files.
+    pub fn scan(&mut self) -> Result<bool> {
+        let excluded = self.exclusions()?;
+        let mut files = vec![];
+        let mut availability = vec![];
+        for (id, path) in self.roots()? {
+            let start = files.len();
+            let ok = plain_dir(&path)
+                && enumerate(id, &path, &excluded, &mut files).is_ok()
+                && plain_dir(&path);
+            availability.push((id, !ok));
+            if !ok {
+                files.truncate(start)
+            }
+        }
+        let cache = &self.cache;
+        let tx = self.db.transaction()?;
+        tx.execute_batch(
+            "CREATE TEMP TABLE IF NOT EXISTS seen(id INTEGER PRIMARY KEY);DELETE FROM seen;",
+        )?;
+        for (id, offline) in availability {
+            tx.execute(
+                "UPDATE roots SET offline=?2 WHERE id=?1 AND offline!=?2",
+                params![id, offline],
+            )?;
+        }
+        let mut changed = vec![];
+        for file in files {
+            let old: Option<(i64, String, bool)> = tx
+                .query_row(
+                    "SELECT id,stamp,valid FROM shots WHERE path=?1",
+                    [file.path.to_string_lossy()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((id, ref stamp, valid)) = old {
+                tx.execute("INSERT INTO seen VALUES(?1)", [id])?;
+                if stamp == &file.stamp && (!valid || cache.join(format!("{id}.png")).is_file()) {
+                    continue;
+                }
+            }
+            changed.push((file, old.map(|v| v.0)));
+        }
+        if !changed.is_empty() {
+            thread::sleep(Duration::from_millis(160));
+        }
+        let mut retry = false;
+        for (file, existing) in changed {
+            if super::monitor::paused() {
+                return Ok(false);
+            }
+            let Some((f, identity)) = open_stable(&file) else {
+                retry = true;
+                continue;
+            };
+            let path = file.path.to_string_lossy();
+            let mut id = existing;
+            if id.is_none() && !identity.is_empty() {
+                // Never steal an extant hard link, a copy or a record on an offline volume.
+                let previous:Option<(i64,String)>=tx.query_row("SELECT id,path FROM shots WHERE identity=?1 AND root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen LIMIT 1",[&identity],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+                if let Some((old, name)) = previous
+                    && (key(Path::new(&name)) == key(&file.path)
+                        || matches!(Path::new(&name).try_exists(), Ok(false)))
+                {
+                    id = Some(old)
+                }
+            }
+            let image = preview(f, &file.path);
+            if !fs::metadata(&file.path).is_ok_and(|m| stamp(&m) == file.stamp) {
+                retry = true;
+                continue;
+            }
+            let id=tx.query_row("INSERT INTO shots(id,root,path,identity,stamp,valid) VALUES(?1,?2,?3,?4,?5,?6)
+ ON CONFLICT(id) DO UPDATE SET root=excluded.root,path=excluded.path,identity=excluded.identity,stamp=excluded.stamp,valid=excluded.valid RETURNING id",
+ params![id,file.root,path,identity,file.stamp,image.is_ok()],|row|row.get::<_,i64>(0))?;
+            tx.execute("INSERT OR IGNORE INTO seen VALUES(?1)", [id])?;
+            if let Ok(img) = image {
+                let tmp = cache.join(format!("{id}.tmp"));
+                img.save_with_format(&tmp, image::ImageFormat::Png)?;
+                fs::rename(tmp, cache.join(format!("{id}.png")))?;
+            }
+        }
+        if super::monitor::paused() {
+            return Ok(false);
+        }
+        // A locked rename target has no readable file ID yet. Keep its former row
+        // until the next complete pass so favorite metadata survives the move.
+        if !retry {
+            tx.execute("DELETE FROM shots WHERE root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen",[])?;
+        }
+        tx.commit()?;
+        self.clean()?;
+        Ok(retry)
+    }
+}

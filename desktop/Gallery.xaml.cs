@@ -46,7 +46,7 @@ public sealed partial class Gallery : Window
     void ToggleSettings(object sender,RoutedEventArgs e) =>
         Preferences.Visibility=Preferences.Visibility==Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
-    internal void Rescan() => Refresh(this,null);
+    internal void Rescan() => _ = Load("library.snapshot");
 
     async void Inbox(object sender, RoutedEventArgs e)
     {
@@ -65,35 +65,58 @@ public sealed partial class Gallery : Window
         Refresh(this,null);
     }
 
-    async void Refresh(object sender, RoutedEventArgs e)
+    void Refresh(object sender, RoutedEventArgs e) => _ = Load("shots.list");
+
+    bool paused, pending;
+    Dictionary<long,(string Stamp,BitmapImage Preview)> previews = new();
+    readonly System.Threading.SemaphoreSlim requests = new(1);
+    async Task Load(string method, object parameters=null)
     {
-        if (!Reload.IsEnabled) return;
+        if (method=="library.snapshot" && requests.CurrentCount==0) { pending=true; return; }
+        await requests.WaitAsync();
         Reload.IsEnabled=false;
-        Status.Text="Reading inbox…";
+        Progress.Visibility=Visibility.Visible;
+        if(method!="library.snapshot") Status.Text="Reading library…";
         try
         {
-            var (data,pid)=await Task.Run(Agent.ListAsync);
+            var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
+            ShowFolders(data);
             var shots=new List<Shot>();
+            var current=new Dictionary<long,(string Stamp,BitmapImage Preview)>();
             foreach (var item in data.Items)
             {
-                var file=await StorageFile.GetFileFromPathAsync(Path.Combine(Agent.Home,"cache",item.Id+".png"));
-                using var stream=await file.OpenReadAsync();
-                var bitmap=new BitmapImage();
-                await bitmap.SetSourceAsync(stream);
+                BitmapImage bitmap;
+                if(previews.TryGetValue(item.Id,out var cached) && cached.Stamp==item.Stamp)
+                    bitmap=cached.Preview;
+                else
+                {
+                    var file=await StorageFile.GetFileFromPathAsync(Path.Combine(Agent.Home,"cache",item.Id+".png"));
+                    using var stream=await file.OpenReadAsync();
+                    bitmap=new BitmapImage();
+                    await bitmap.SetSourceAsync(stream);
+                }
+                current[item.Id]=(item.Stamp,bitmap);
                 shots.Add(new Shot(item.Name,bitmap));
             }
+            previews=current;
             Shots.ItemsSource=shots;
-            Status.Text=shots.Count switch {0=>"Add PNG or JPEG files to the inbox, then refresh.",1=>"1 screenshot",_=>$"{shots.Count} screenshots"};
+            Status.Text=shots.Count switch {0=>"Add a folder or copy screenshots into the inbox.",1=>"1 screenshot",_=>$"{shots.Count} screenshots"};
             if(data.Failed.Length>0) Status.Text+=" · Could not read: "+string.Join(", ",data.Failed);
-            Reload.Content="Refresh";
+            Reload.Content=data.Offline.Length==0?"Refresh":"Retry";
             WatchAgent(pid);
         }
+        catch(LibraryException ex) { Status.Text=ex.Message; }
         catch(Exception ex)
         {
             Status.Text="Gallery unavailable. Reconnect to retry. "+ex.Message;
             Reload.Content="Reconnect";
         }
-        finally { Reload.IsEnabled=true; }
+        finally {
+            Progress.Visibility=Visibility.Collapsed;
+            Reload.IsEnabled=true;
+            requests.Release();
+            if(pending && requests.CurrentCount>0) {pending=false; Rescan();}
+        }
     }
 
     System.Diagnostics.Process agent;
