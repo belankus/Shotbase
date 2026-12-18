@@ -43,7 +43,7 @@ impl Library {
         let mut db = Connection::open(home.join("library.db"))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))?;
-        ensure!(version <= 4, "Newer database version");
+        ensure!(version <= 5, "Newer database version");
         if version == 0 {
             db.execute_batch(include_str!("../schema.sql"))?;
         }
@@ -87,6 +87,17 @@ impl Library {
             }
             let tx = db.transaction()?;
             tx.execute_batch(include_str!("../migrate4.sql"))?;
+            tx.commit()?;
+        }
+        if version < 5 {
+            if version == 4 {
+                let backup = home.join("library.v4.backup.db");
+                if !backup.exists() {
+                    db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+                }
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate5.sql"))?;
             tx.commit()?;
         }
         Ok(Self { db, cache })
@@ -222,7 +233,7 @@ impl Library {
                             .any(|v| name.eq_ignore_ascii_case(v)),
                     "Invalid application name"
                 );
-                ensure!(tx.execute("UPDATE shots SET app_name=NULLIF(?1,''),app_source=CASE WHEN ?1='' THEN 'cleared' ELSE 'manual' END WHERE id=?2 AND valid=1",params![name,shot()?])?==1,"Screenshot missing");
+                ensure!(tx.execute("UPDATE shots SET app_reason=NULL,app_name=NULLIF(?1,''),app_source=CASE WHEN ?1='' THEN 'cleared' ELSE 'manual' END WHERE id=?2 AND valid=1",params![name,shot()?])?==1,"Screenshot missing");
             }
             "shots.favorite" => {
                 ensure!(
@@ -304,7 +315,7 @@ impl Library {
         let mut items = vec![];
         let mut failed = vec![];
         let mut stmt = self.db.prepare(
-            "SELECT id,path,valid,favorite,stamp,app_name,app_source FROM shots ORDER BY id DESC",
+            "SELECT id,path,valid,favorite,stamp,app_name,app_source,app_reason FROM shots ORDER BY id DESC",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
@@ -330,7 +341,7 @@ impl Library {
                 };
                 items.push(json!({
                     "id":id, "name":name, "path":path, "favorite":row.get::<_,bool>(3)?,
-                    "app":row.get::<_,Option<String>>(5)?,"appSource":row.get::<_,String>(6)?,"stamp":stamp, "thumbnail":format!("{id}.png"),
+                    "app":row.get::<_,Option<String>>(5)?,"appReason":row.get::<_,Option<String>>(7)?,"appSource":row.get::<_,String>(6)?,"stamp":stamp, "thumbnail":format!("{id}.png"),
                     "fileTimeUtc":time, "timeSource":source
                 }));
             } else {
@@ -553,10 +564,9 @@ impl Library {
  params![id,file.root,path,identity,file.stamp,image.is_ok()],|row|row.get::<_,i64>(0))?;
             tx.execute("INSERT OR IGNORE INTO seen VALUES(?1)", [id])?;
             if let Ok((img, w, h)) = image {
-                if new_item
-                    && let Some(app) = crate::context::estimate(&file.path, &file.stamp, w, h)
-                {
-                    tx.execute("UPDATE shots SET app_name=?1,app_source='estimated' WHERE id=?2 AND app_source='unknown'",params![app,id])?;
+                if new_item {
+                    let result = crate::context::estimate(&file.path, &file.stamp, w, h);
+                    tx.execute("UPDATE shots SET app_name=?1,app_reason=?2,app_source=CASE WHEN ?1 IS NULL THEN 'unknown' ELSE 'estimated' END WHERE id=?3 AND app_source='unknown'",params![result.as_ref().ok(),result.as_ref().err(),id])?;
                 }
                 let tmp = cache.join(format!("{id}.tmp"));
                 img.save_with_format(&tmp, image::ImageFormat::Png)?;

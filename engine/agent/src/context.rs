@@ -1,4 +1,4 @@
-//! Transient foreground evidence. Only the resulting application label reaches SQLite.
+//! Transient foreground evidence. Only the resulting label, source and reason reach SQLite.
 use crate::{library::key, monitor::paused};
 use std::{
     collections::{HashMap, VecDeque},
@@ -22,15 +22,25 @@ struct Window {
 }
 enum Sample {
     Ignore,
+    Overlay,
+    Cancelled,
     Block,
     Active(Window),
+}
+type Evidence = Result<Window, &'static str>;
+struct Capture {
+    start: Instant,
+    source: Evidence,
+    left_overlay: Option<Instant>,
 }
 #[derive(Default)]
 struct State {
     enabled: bool,
     exclusions: Vec<String>,
     samples: VecDeque<(Instant, Sample)>,
-    pending: HashMap<PathBuf, (Instant, u64, Window)>,
+    pending: HashMap<PathBuf, (Instant, u64, Evidence)>,
+    capture: Option<Capture>,
+    chord_down: bool,
 }
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 const PERIOD: Duration = Duration::from_secs(5);
@@ -38,35 +48,88 @@ impl State {
     fn reset(&mut self) {
         self.samples.clear();
         self.pending.clear();
+        self.capture = None;
+        self.chord_down = false;
     }
     fn expire(&mut self, now: Instant) {
         self.samples
             .retain(|(t, _)| now.duration_since(*t) <= PERIOD);
         self.pending
-            .retain(|_, (t, _, _)| now.duration_since(*t) < Duration::from_secs(20));
+            .retain(|_, (t, _, _)| now.duration_since(*t) < Duration::from_secs(9));
     }
-    fn candidate(&self) -> Option<Window> {
+    fn candidate(&self, since: Option<Instant>) -> Evidence {
         let mut found: Option<&Window> = None;
         let mut count = 0;
-        for (_, sample) in &self.samples {
+        for (time, sample) in &self.samples {
+            if since.is_some_and(|start| *time < start) {
+                continue;
+            }
             match sample {
-                Sample::Ignore => continue,
-                Sample::Block => return None,
+                Sample::Ignore | Sample::Overlay => continue,
+                Sample::Cancelled => return Err("cancelled"),
+                Sample::Block => return Err("blocked"),
                 Sample::Active(w) => {
                     if found.is_some_and(|v| v.id != w.id || v.name != w.name) {
-                        return None;
+                        return Err("ambiguous");
                     }
                     found = Some(w);
                     count += 1;
                 }
             }
         }
-        if count < 2 { None } else { found.cloned() }
+        if count < if since.is_some() { 3 } else { 2 } {
+            return Err("unstable");
+        }
+        found.cloned().ok_or("unstable")
     }
-    fn observe(&mut self, now: Instant) {
+    fn record(&mut self, now: Instant, sample: Sample, shortcut: bool, cancel: bool) {
         self.expire(now);
-        let sample = foreground(&self.exclusions);
+        let overlay = matches!(sample, Sample::Overlay);
+        let entered = overlay && !matches!(self.samples.back(), Some((_, Sample::Overlay)));
+        if shortcut || (entered && self.capture.is_none()) {
+            // Use only evidence from before the capture UI took focus.
+            let source = self.candidate(now.checked_sub(Duration::from_millis(750)));
+            self.capture = Some(Capture {
+                start: now,
+                source,
+                left_overlay: None,
+            });
+        }
+        if let Some(c) = &mut self.capture {
+            if cancel
+                || now.duration_since(c.start) >= Duration::from_secs(15)
+                || c.left_overlay
+                    .is_some_and(|t| now.duration_since(t) > Duration::from_secs(2))
+            {
+                self.capture = None;
+                self.samples.clear();
+                self.samples.push_back((now, Sample::Cancelled));
+            } else {
+                match &sample {
+                    Sample::Block => c.source = Err("blocked"),
+                    Sample::Active(w)
+                        if c.source
+                            .as_ref()
+                            .is_ok_and(|v| v.id != w.id || v.name != w.name) =>
+                    {
+                        c.source = Err("ambiguous")
+                    }
+                    _ => {}
+                }
+                if !overlay && matches!(self.samples.back(), Some((_, Sample::Overlay))) {
+                    c.left_overlay = Some(now);
+                }
+            }
+        }
         self.samples.push_back((now, sample));
+    }
+    fn observe(&mut self, now: Instant, shortcut: bool, cancel: bool) {
+        self.record(now, foreground(&self.exclusions), shortcut, cancel);
+    }
+    fn take_source(&mut self) -> Evidence {
+        self.capture
+            .take()
+            .map_or_else(|| self.candidate(None), |c| c.source)
     }
 }
 
@@ -76,7 +139,11 @@ fn foreground(exclusions: &[String]) -> Sample {
         let hwnd = GetForegroundWindow();
         let mut pid = 0;
         let mut rect = RECT::default();
-        if hwnd.is_null() || GetWindowThreadProcessId(hwnd, &mut pid) == 0 {
+        if hwnd.is_null() {
+            // Windows can temporarily have no foreground HWND while opening the overlay.
+            return Sample::Ignore;
+        }
+        if GetWindowThreadProcessId(hwnd, &mut pid) == 0 {
             return Sample::Block;
         }
         // Match PNG pixels even on scaled displays. Restore the watcher's DPI context.
@@ -105,18 +172,24 @@ fn foreground(exclusions: &[String]) -> Sample {
             return Sample::Block;
         }
         let path = String::from_utf16_lossy(&buf[..size as usize]);
+        let Some(stem) = Path::new(&path).file_stem().and_then(|s| s.to_str()) else {
+            return Sample::Block;
+        };
+        let lower = stem.to_lowercase();
+        if matches!(
+            lower.as_str(),
+            "snippingtool" | "screenclippinghost" | "screensketch"
+        ) {
+            return Sample::Overlay;
+        }
         #[cfg(debug_assertions)]
         if let Some(root) = std::env::var_os("SHOTBASE_FIXTURE_ROOT")
             && !key(Path::new(&path)).starts_with(key(Path::new(&root)))
         {
             return Sample::Block;
         }
-        let Some(stem) = Path::new(&path).file_stem().and_then(|s| s.to_str()) else {
-            return Sample::Block;
-        };
-        let lower = stem.to_lowercase();
         let name = match lower.as_str() {
-            "shotbase" | "snippingtool" | "screenclippinghost" | "screensketch" => {
+            "shotbase" => {
                 return Sample::Ignore;
             }
             "code" => "VS Code",
@@ -151,20 +224,42 @@ pub fn configure((enabled, apps): (bool, String)) {
 pub fn clear() {
     STATE.lock().unwrap().reset();
 }
+// Observe only the Windows capture chord and cancellation during a capture.
+// No keyboard hook, shortcut registration or keystroke history.
+fn pressed(key: u16) -> bool {
+    // SAFETY: GetAsyncKeyState takes a virtual key code and returns a bit mask.
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(key.into()) < 0 }
+}
 pub fn start(settings: (bool, String)) {
     configure(settings);
     thread::spawn(|| {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+        let mut last = Instant::now();
         loop {
-            thread::sleep(Duration::from_millis(150));
+            thread::sleep(Duration::from_millis(25));
             let mut state = STATE.lock().unwrap();
             if state.enabled && !paused() {
-                state.observe(Instant::now());
+                let down =
+                    (pressed(VK_LWIN) || pressed(VK_RWIN)) && pressed(VK_SHIFT) && pressed(VK_S);
+                let shortcut = down && !state.chord_down;
+                state.chord_down = down;
+                let cancel = state.capture.is_some() && pressed(VK_ESCAPE);
+                if shortcut || cancel || last.elapsed() >= Duration::from_millis(150) {
+                    last = Instant::now();
+                    state.observe(last, shortcut, cancel);
+                }
             }
         }
     });
 }
 pub fn created(event: &notify::Event) {
-    if !event.kind.is_create() {
+    use notify::event::{EventKind, ModifyKind, RenameMode};
+    if !event.kind.is_create()
+        && !matches!(
+            event.kind,
+            EventKind::Modify(ModifyKind::Name(RenameMode::To | RenameMode::Both))
+        )
+    {
         return;
     }
     let mut state = STATE.lock().unwrap();
@@ -172,45 +267,115 @@ pub fn created(event: &notify::Event) {
         return;
     }
     let now = Instant::now();
-    state.observe(now);
-    let Some(window) = state.candidate() else {
+    let Some(path) = event.paths.last() else {
         return;
     };
+    if !matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str(),
+        "png" | "jpeg" | "jpg"
+    ) {
+        return;
+    }
+    state.observe(now, false, false);
+    let window = state.take_source();
     let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) else {
         return;
     };
     let ticks = 116444736000000000 + time.as_nanos() as u64 / 100;
-    for path in &event.paths {
-        if state.pending.len() < 512 {
-            state
-                .pending
-                .insert(key(path), (now, ticks, window.clone()));
-        }
+    if state.pending.len() < 512 {
+        state.pending.insert(key(path), (now, ticks, window));
     }
 }
-fn plausible(stamp: &str, time: u64, window: &Window, w: u32, h: u32) -> bool {
+fn fresh(stamp: &str, time: u64) -> bool {
     let mut fields = stamp.split(':');
-    w <= window.width
-        && h <= window.height
-        && (0..2).all(|_| {
-            fields
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-                .is_some_and(|t| time.abs_diff(t) <= 50_000_000)
-        })
+    (0..2).all(|_| {
+        fields
+            .next()
+            .and_then(|s| s.parse::<u64>().ok())
+            .is_some_and(|t| time.abs_diff(t) <= 50_000_000)
+    })
 }
-pub fn estimate(path: &Path, stamp: &str, w: u32, h: u32) -> Option<String> {
+pub fn estimate(path: &Path, stamp: &str, w: u32, h: u32) -> Result<String, &'static str> {
     let mut state = STATE.lock().unwrap();
     if !state.enabled || paused() {
-        return None;
+        return Err("disabled");
     }
     state.expire(Instant::now());
-    let (_, time, window) = state.pending.remove(&key(path))?;
-    plausible(stamp, time, &window, w, h).then_some(window.name)
+    let (_, time, window) = state.pending.remove(&key(path)).ok_or("unobserved")?;
+    if !fresh(stamp, time) {
+        return Err("timestamp");
+    }
+    let window = window?;
+    if w > window.width || h > window.height {
+        return Err("dimensions");
+    }
+    Ok(window.name)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn capture_edges_and_delay() {
+        let now = Instant::now();
+        let w = Window {
+            id: 1,
+            name: "Editor".into(),
+            width: 300,
+            height: 200,
+        };
+        let prepare = |shortcut| {
+            let mut state = State::default();
+            for i in 0..5 {
+                state.record(
+                    now + Duration::from_millis(i * 150),
+                    Sample::Active(w.clone()),
+                    false,
+                    false,
+                );
+            }
+            state.record(
+                now + Duration::from_millis(750),
+                Sample::Overlay,
+                shortcut,
+                false,
+            );
+            state
+        };
+        for shortcut in [true, false] {
+            let mut s = prepare(shortcut);
+            s.record(now + Duration::from_secs(8), Sample::Overlay, false, false);
+            assert_eq!(s.take_source().unwrap().name, "Editor");
+            assert!(s.take_source().is_err());
+        }
+        let mut s = prepare(true);
+        s.record(
+            now + Duration::from_secs(1),
+            Sample::Active(Window { id: 2, ..w.clone() }),
+            false,
+            false,
+        );
+        assert_eq!(s.take_source().err(), Some("ambiguous"));
+        let mut s = prepare(true);
+        s.record(now + Duration::from_secs(1), Sample::Block, false, false);
+        assert_eq!(s.take_source().err(), Some("blocked"));
+        for (secs, cancel) in [(1, true), (16, false)] {
+            let mut s = prepare(true);
+            s.record(
+                now + Duration::from_secs(secs),
+                Sample::Overlay,
+                false,
+                cancel,
+            );
+            assert_eq!(s.take_source().err(), Some("cancelled"));
+        }
+        let mut s = prepare(true);
+        s.reset();
+        assert!(s.capture.is_none() && s.samples.is_empty());
+    }
     #[test]
     fn ambiguity_expiry_and_pause() {
         let mut s = State::default();
@@ -225,7 +390,7 @@ mod tests {
             s.samples.push_back((now, Sample::Active(win.clone())));
         }
         s.samples.push_back((now, Sample::Ignore));
-        assert!(s.candidate().is_some());
+        assert!(s.candidate(None).is_ok());
         s.samples.push_back((
             now,
             Sample::Active(Window {
@@ -233,18 +398,18 @@ mod tests {
                 ..win.clone()
             }),
         ));
-        assert!(s.candidate().is_none());
+        assert!(s.candidate(None).is_err());
         s.samples.pop_back();
         s.samples.push_back((now, Sample::Block));
-        assert!(s.candidate().is_none());
-        s.pending.insert("x".into(), (now, 0, win.clone()));
+        assert!(s.candidate(None).is_err());
+        s.pending.insert("x".into(), (now, 0, Ok(win.clone())));
         s.expire(now + Duration::from_secs(30));
         assert!(s.samples.is_empty() && s.pending.is_empty());
         s.samples.push_back((now, Sample::Block));
-        s.pending.insert("x".into(), (now, 0, win.clone()));
+        s.pending.insert("x".into(), (now, 0, Ok(win.clone())));
         s.reset();
         assert!(s.samples.is_empty() && s.pending.is_empty());
-        assert!(!plausible("1:90000000:1", 90000000, &win, 100, 100));
-        assert!(!plausible("1:1:1", 1, &win, 301, 100));
+        assert!(!fresh("1:90000000:1", 90000000));
+        assert!(fresh("1:1:1", 1));
     }
 }

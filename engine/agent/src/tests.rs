@@ -228,6 +228,37 @@ fn rename_move_copy_and_cleanup() -> Result<()> {
 }
 
 #[test]
+fn migrate_v4_preserves_app_preferences_and_labels() -> Result<()> {
+    let dir = Fixture::new("v4")?;
+    let db = Connection::open(dir.0.join("library.db"))?;
+    for sql in [
+        include_str!("../schema.sql"),
+        include_str!("../migrate2.sql"),
+        include_str!("../migrate3.sql"),
+        include_str!("../migrate4.sql"),
+    ] {
+        db.execute_batch(sql)?;
+    }
+    db.execute(
+        "UPDATE settings SET context_enabled=1,excluded_apps='example.exe'",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO shots(id,root,path,app_name,app_source) VALUES(1,1,'a.png','Editor','manual')",
+        [],
+    )?;
+    drop(db);
+    let lib = Library::open(&dir.0)?;
+    assert!(dir.0.join("library.v4.backup.db").is_file());
+    assert_eq!(lib.preferences()?, (true, "example.exe".into()));
+    let shot = &lib.snapshot()?["items"][0];
+    assert_eq!(shot["app"], "Editor");
+    assert_eq!(shot["appSource"], "manual");
+    assert!(shot["appReason"].is_null());
+    Ok(())
+}
+
+#[test]
 fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
     let dir = Fixture::new("v3")?;
     let db = Connection::open(dir.0.join("library.db"))?;

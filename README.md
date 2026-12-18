@@ -18,7 +18,7 @@ Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox
 
 Under **Settings**, exclude a subfolder or remove a folder. Removing it clears the associated active index entries and previews while keeping originals. When a drive is unavailable, Shotbase keeps its index and automatically checks for reconnection. **Retry** checks immediately.
 
-The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db or library.v3.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db library.v3.backup.db or library.v4.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
 ## Search and organize
 
@@ -32,7 +32,9 @@ Use **Applications** to narrow a search, collection or favorites. In the inspect
 
 Estimates are off by default. Under **Settings → Application context**, choose **Estimate source apps**, enter any excluded executable names separated by commas, and save. Exclusions affect future estimates only. Images are still indexed unless their folder is excluded.
 
-The agent samples foreground executable names and window geometry every 150 ms. It considers the last five seconds at file creation, ignores Shotbase and known capture overlays, and clears temporary evidence on Pause or settings changes. Pending matches expire after 20 seconds. Only assigned labels and their source are stored with screenshots. No window titles, clipboard contents or focus history are saved.
+When enabled, the agent samples foreground executable names and window geometry every 150 ms. It checks for **Win + Shift + S** and the Snipping Tool overlay without registering a hotkey. Keep the target window active for about a second before capturing. Shotbase uses the preceding 750 ms to identify a stable source. It keeps this candidate for up to 15 seconds, with up to two seconds after the overlay closes. Escape during capture discards the candidate. Without a capture signal, it checks five seconds of focus history at file creation.
+
+Pause or changing context settings clears the buffer. Pending file matches expire after nine seconds. The index stores a label, its source and a reason code for new Unknown results. The inspector explains why the agent could not estimate a source. Older Unknown entries have no recorded reason. No window titles, keystroke history, clipboard contents or focus history are saved.
 
 Estimates can be wrong, particularly for delayed saves, small crops across windows or newly copied files with fresh timestamps. Old imports, detected switches and images larger than the candidate window stay Unknown.
 
@@ -65,6 +67,8 @@ pwsh -NoProfile -File tests/T05.ps1
 ```
 
 T05 uses four local WinForms test executables and renders only their own controls. Its controlled results do not measure Snipping Tool accuracy.
+
+For an optional live check, run `pwsh -NoProfile -File tests/SnippingTool.ps1 -AllowCapture` on an idle Windows desktop with rectangle mode and PNG autosave enabled. This opens a full-screen fixture and invokes the Windows shortcut. Windows can replace the clipboard and leave a test image in Screenshots. The test copies the new PNG to the isolated test inbox. It never adds your Screenshots folder to the test index.
 
 Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
 

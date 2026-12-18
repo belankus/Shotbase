@@ -26,6 +26,17 @@ class ContextFixture : Form
         ClientSize=new Size(360,220);
         StartPosition=FormStartPosition.CenterScreen;
         var name=Path.GetFileNameWithoutExtension(Application.ExecutablePath);
+        if(name=="SnipFixture")
+        {
+            FormBorderStyle=FormBorderStyle.None;
+            StartPosition=FormStartPosition.Manual;
+            Bounds=SystemInformation.VirtualScreen;
+            TopMost=true;
+            BackColor=Color.FromArgb(27,96,125);
+            Controls.Add(new Label {Text="Shotbase   /   Snipping Tool test",Dock=DockStyle.Fill,
+                TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.White,Font=new Font("Segoe UI",20)});
+            return;
+        }
         Controls.Add(new Label {Text=name, Dock=DockStyle.Top, Height=40});
         if (name=="TestDraft") Controls.Add(new RichTextBox {Text="New document",Top=50});
         if (name=="TestLedger") Controls.Add(new DataGridView {ColumnCount=2,Top=50});

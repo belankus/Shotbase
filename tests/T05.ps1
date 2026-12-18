@@ -92,6 +92,12 @@ try {
     $null=Invoke-Library indexing.pause @{paused=$false}
     $data=Invoke-Library
     $bad=$data.items | Where-Object {$_.name -match '^(4[1-9]|5[01]|old|import)\.' -and $_.appSource -ne 'unknown'}
+    foreach($item in $data.items){
+        if($item.name -match '^4[1-5]\.' -and $item.appReason -ne 'dimensions'){throw "Unexpected geometry reason $($item.appReason)"}
+        if($item.name -match '^(4[6-9]|50)\.' -and $item.appReason -ne 'ambiguous'){throw "Unexpected switch reason $($item.appReason)"}
+        if($item.name -eq '51.png' -and $item.appReason -ne 'blocked'){throw 'Missing exclusion reason'}
+        if($item.name -eq 'old.png' -and $item.appReason -ne 'timestamp'){throw 'Missing time reason'}
+    }
     if($bad){throw "Expected Unknown for $($bad.name)"}
     if(($data | ConvertTo-Json -Depth 8) -match 'T05-PRIVATE-TITLE' -or
         (Get-ChildItem $dir -Recurse -Filter *.log | Select-String 'T05-PRIVATE-TITLE')){throw 'Title leaked'}

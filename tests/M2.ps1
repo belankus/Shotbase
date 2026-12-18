@@ -10,6 +10,7 @@ try {
     $data=Invoke-Library
     if($data.contextEnabled -ne $false -or ($data.items | Where-Object appSource -ne unknown)){throw 'Unsafe defaults'}
     Open-Image 'Code Review.png'
+    Wait-Check 'Unknown reason and opt-in hint' {Get-Elements | Where-Object {$_.Current.Name -like 'Unknown · App detection was off*Enable Application context*'}}
     Click-Button 'Edit app'
     Set-Text 'Application name' 'VS Code'
     Click-Button 'Save'
