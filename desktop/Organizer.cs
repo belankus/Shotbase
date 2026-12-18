@@ -58,7 +58,7 @@ public sealed partial class Gallery
         var apps=new TextBox { Header="Excluded apps (comma-separated)",PlaceholderText="chrome.exe, Teams",Text=excludedApps,MaxLength=1024 };
         var panel=new StackPanel { Spacing=12 };
         panel.Children.Add(new TextBlock {TextWrapping=TextWrapping.Wrap,
-            Text="If enabled, Shotbase checks the active app every 150 ms and detects Win + Shift + S and Snipping Tool overlays to estimate the source. Without a capture signal it uses the last 5 seconds. Evidence stays in memory for up to 30 seconds. Labels are saved locally. Pause clears the buffer. No window titles are collected."});
+            Text="If enabled, Shotbase checks the active app and the window under the pointer every 150 ms and detects Win + Shift + S and Snipping Tool overlays to estimate the source. Without a capture signal it uses the last 5 seconds. Evidence stays in memory for up to 30 seconds. Labels are saved locally. Pause clears the buffer. No window titles are collected."});
         panel.Children.Add(enabled);
         panel.Children.Add(apps);
         panel.Children.Add(new TextBlock {TextWrapping=TextWrapping.Wrap,
@@ -242,7 +242,13 @@ public sealed partial class Gallery
         var item=latest.FirstOrDefault(e=>e.Id==shotId);
         if(item==null)return;
         ApplicationText.Text=item.AppSource switch {
-            "estimated"=>item.App+" · Estimated",
+            "estimated"=>item.App+" · Estimated"+(item.AppReason switch {
+                "agreement"=>"\nHigh confidence · Pointer and focus agree",
+                "screen"=>"\nMedium confidence · Full screen, active app",
+                "pointer"=>"\nLow confidence · Window under pointer",
+                "foreground"=>"\nMedium confidence · Active app",
+                _=>""
+            }),
             "manual"=>item.App+" · Manual",
             "cleared"=>"Unknown · Cleared manually",
             _=>"Unknown · "+(item.AppReason switch {
@@ -250,6 +256,8 @@ public sealed partial class Gallery
                 "ambiguous"=>"More than one window was active",
                 "blocked"=>"An app was excluded or unavailable",
                 "dimensions"=>"Image larger than the active window",
+                "composite"=>"Possible composite without a capture signal",
+                "pointer_moved"=>"Pointer changed windows before capture",
                 "timestamp"=>"File times do not match capture",
                 "unstable"=>"No stable window before capture",
                 "cancelled"=>"Capture cancelled or expired",

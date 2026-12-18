@@ -32,11 +32,13 @@ Use **Applications** to narrow a search, collection or favorites. In the inspect
 
 Estimates are off by default. Under **Settings → Application context**, choose **Estimate source apps**, enter any excluded executable names separated by commas, and save. Exclusions affect future estimates only. Images are still indexed unless their folder is excluded.
 
-When enabled, the agent samples foreground executable names and window geometry every 150 ms. It checks for **Win + Shift + S** and the Snipping Tool overlay without registering a hotkey. Keep the target window active for about a second before capturing. Shotbase uses the preceding 750 ms to identify a stable source. It keeps this candidate for up to 15 seconds, with up to two seconds after the overlay closes. Escape during capture discards the candidate. Without a capture signal, it checks five seconds of focus history at file creation.
+When enabled, the agent samples the active app, its window geometry and the top-level window under the pointer every 150 ms. It checks for **Win + Shift + S** and the Snipping Tool overlay without registering a hotkey. Keep focus steady for about a second. To capture another visible window, point at it before pressing the shortcut and hold the pointer there for about half a second. Shotbase uses the preceding 750 ms to identify a stable source. It keeps this candidate for up to 15 seconds, with up to two seconds after the overlay closes. Escape during capture discards the candidate. Without a capture signal, it checks five seconds of focus history at file creation.
 
-Pause or changing context settings clears the buffer. Pending file matches expire after nine seconds. The index stores a label, its source and a reason code for new Unknown results. The inspector explains why the agent could not estimate a source. Older Unknown entries have no recorded reason. No window titles, keystroke history, clipboard contents or focus history are saved.
+Pause or changing context settings clears the buffer. Pending file matches expire after nine seconds. The index stores a label, its source and an evidence code for new estimates or an explanation for Unknown results. The inspector explains why the agent could not estimate a source. Older Unknown entries have no recorded reason. No window titles, keystroke history, clipboard contents or focus history are saved.
 
-Estimates can be wrong, particularly for delayed saves, small crops across windows or newly copied files with fresh timestamps. Old imports, detected switches and images larger than the candidate window stay Unknown.
+The inspector reports **High** confidence when focus and three consecutive pointer samples agree, **Medium** for an active-window fallback or a full-screen estimate, and **Low** when a capture signal and a stable pointer suggest a different window. These levels are heuristics. Shotbase does not know the selection coordinates. It never stores pointer coordinates.
+
+A crop can exceed window bounds. An exact match to any monitor or the virtual desktop uses the active app. Without a capture signal, an image at least twice the width or height of the window is treated as a possible composite unless it matches a display. Recent focus switches, excluded apps and old imports can still produce Unknown. Use **Edit app** to correct a label.
 
 ## Gallery and timeline
 
@@ -64,7 +66,10 @@ pwsh -NoProfile -File tests/M13.ps1
 pwsh -NoProfile -File tests/M14.ps1
 pwsh -NoProfile -File tests/M2.ps1
 pwsh -NoProfile -File tests/T05.ps1
+pwsh -NoProfile -File tests/T052.ps1
 ```
+
+T052 moves the cursor over overlapping test windows, simulates the overlay in an isolated Debug profile and restores the cursor on exit. Its images are synthetic. Monitor geometry tests include a simulated secondary display with negative coordinates.
 
 T05 uses four local WinForms test executables and renders only their own controls. Its controlled results do not measure Snipping Tool accuracy.
 

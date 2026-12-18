@@ -1,5 +1,8 @@
 //! Transient foreground evidence. Only the resulting label, source and reason reach SQLite.
+#[path = "hybrid.rs"]
+mod hybrid;
 use crate::{library::key, monitor::paused};
+use hybrid::Pointer;
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
@@ -19,12 +22,15 @@ struct Window {
     name: String,
     width: u32,
     height: u32,
+    pointer: Pointer,
+    triggered: bool,
 }
 enum Sample {
     Ignore,
     Overlay,
     Cancelled,
     Block,
+    Excluded,
     Active(Window),
 }
 type Evidence = Result<Window, &'static str>;
@@ -67,7 +73,7 @@ impl State {
             match sample {
                 Sample::Ignore | Sample::Overlay => continue,
                 Sample::Cancelled => return Err("cancelled"),
-                Sample::Block => return Err("blocked"),
+                Sample::Block | Sample::Excluded => return Err("blocked"),
                 Sample::Active(w) => {
                     if found.is_some_and(|v| v.id != w.id || v.name != w.name) {
                         return Err("ambiguous");
@@ -80,7 +86,33 @@ impl State {
         if count < if since.is_some() { 3 } else { 2 } {
             return Err("unstable");
         }
-        found.cloned().ok_or("unstable")
+        let mut source = found.cloned().ok_or("unstable")?;
+        source.triggered = since.is_some();
+        let recent = self.samples.iter().rev().take(3);
+        let mut stable = 0;
+        let mut changed_window = false;
+        for (_, sample) in recent {
+            if let Sample::Active(v) = sample {
+                if v.pointer == Pointer::Excluded {
+                    source.pointer = Pointer::Excluded;
+                    break;
+                }
+                if matches!(v.pointer, Pointer::Other(..)) && v.pointer != source.pointer {
+                    changed_window = true;
+                }
+                if v.pointer == source.pointer {
+                    stable += 1;
+                }
+            }
+        }
+        if source.pointer != Pointer::Excluded && stable < 3 {
+            source.pointer = if changed_window || matches!(source.pointer, Pointer::Other(..)) {
+                Pointer::Moving
+            } else {
+                Pointer::Unavailable
+            };
+        }
+        Ok(source)
     }
     fn record(&mut self, now: Instant, sample: Sample, shortcut: bool, cancel: bool) {
         self.expire(now);
@@ -106,7 +138,7 @@ impl State {
                 self.samples.push_back((now, Sample::Cancelled));
             } else {
                 match &sample {
-                    Sample::Block => c.source = Err("blocked"),
+                    Sample::Block | Sample::Excluded => c.source = Err("blocked"),
                     Sample::Active(w)
                         if c.source
                             .as_ref()
@@ -134,9 +166,34 @@ impl State {
 }
 
 fn foreground(exclusions: &[String]) -> Sample {
-    // SAFETY: HWND is borrowed. The only owned handle is closed after querying its image.
+    // SAFETY: resolve the top-level window from a physical point, never retain the point.
     unsafe {
         let hwnd = GetForegroundWindow();
+        let mut sample = inspect(hwnd, exclusions);
+        if let Sample::Active(ref mut active) = sample {
+            let mut pt = windows_sys::Win32::Foundation::POINT::default();
+            if GetPhysicalCursorPos(&mut pt) != 0 {
+                let hit = GetAncestor(WindowFromPhysicalPoint(pt), GA_ROOT);
+                active.pointer = if hit == hwnd {
+                    Pointer::Same
+                } else if hit.is_null() || hit == GetShellWindow() || hit == GetDesktopWindow() {
+                    Pointer::Unavailable
+                } else {
+                    match inspect(hit, exclusions) {
+                        Sample::Active(other) => Pointer::Other(other.id, other.name),
+                        Sample::Excluded => Pointer::Excluded,
+                        _ => Pointer::Unavailable,
+                    }
+                };
+            }
+        }
+        sample
+    }
+}
+
+fn inspect(hwnd: windows_sys::Win32::Foundation::HWND, exclusions: &[String]) -> Sample {
+    // SAFETY: HWND is borrowed. The only owned handle is closed after querying its image.
+    unsafe {
         let mut pid = 0;
         let mut rect = RECT::default();
         if hwnd.is_null() {
@@ -183,10 +240,14 @@ fn foreground(exclusions: &[String]) -> Sample {
             return Sample::Overlay;
         }
         #[cfg(debug_assertions)]
-        if let Some(root) = std::env::var_os("SHOTBASE_FIXTURE_ROOT")
-            && !key(Path::new(&path)).starts_with(key(Path::new(&root)))
-        {
-            return Sample::Block;
+        if let Some(root) = std::env::var_os("SHOTBASE_FIXTURE_ROOT") {
+            if !key(Path::new(&path)).starts_with(key(Path::new(&root))) {
+                return Sample::Block;
+            }
+            // The isolated integration suite simulates only the capture overlay.
+            if lower == "testoverlay" {
+                return Sample::Overlay;
+            }
         }
         let name = match lower.as_str() {
             "shotbase" => {
@@ -201,13 +262,15 @@ fn foreground(exclusions: &[String]) -> Sample {
             .iter()
             .any(|s| s == &lower || s == &name.to_lowercase())
         {
-            return Sample::Block;
+            return Sample::Excluded;
         }
         Sample::Active(Window {
             id: hwnd as usize,
             name: name.into(),
             width: rect.right.abs_diff(rect.left),
             height: rect.bottom.abs_diff(rect.top),
+            pointer: Pointer::Unavailable,
+            triggered: false,
         })
     }
 }
@@ -299,7 +362,12 @@ fn fresh(stamp: &str, time: u64) -> bool {
             .is_some_and(|t| time.abs_diff(t) <= 50_000_000)
     })
 }
-pub fn estimate(path: &Path, stamp: &str, w: u32, h: u32) -> Result<String, &'static str> {
+pub fn estimate(
+    path: &Path,
+    stamp: &str,
+    w: u32,
+    h: u32,
+) -> Result<(String, &'static str), &'static str> {
     let mut state = STATE.lock().unwrap();
     if !state.enabled || paused() {
         return Err("disabled");
@@ -309,15 +377,47 @@ pub fn estimate(path: &Path, stamp: &str, w: u32, h: u32) -> Result<String, &'st
     if !fresh(stamp, time) {
         return Err("timestamp");
     }
-    let window = window?;
-    if w > window.width || h > window.height {
-        return Err("dimensions");
-    }
-    Ok(window.name)
+    drop(state);
+    hybrid::resolve(window?, w, h)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pointer_transition_before_overlay_cannot_override_focus() {
+        let now = Instant::now();
+        for reverse in [false, true] {
+            let mut s = State::default();
+            for i in 0..4 {
+                let pointer = if (i == 3) == reverse {
+                    Pointer::Same
+                } else {
+                    Pointer::Other(2, "Preview".into())
+                };
+                s.record(
+                    now + Duration::from_millis(150 * i),
+                    Sample::Active(Window {
+                        id: 1,
+                        name: "Editor".into(),
+                        width: 300,
+                        height: 200,
+                        pointer,
+                        triggered: false,
+                    }),
+                    false,
+                    false,
+                );
+            }
+            s.record(
+                now + Duration::from_millis(600),
+                Sample::Overlay,
+                false,
+                false,
+            );
+            let source = s.take_source().unwrap();
+            assert!(source.pointer == Pointer::Moving);
+        }
+    }
     #[test]
     fn capture_edges_and_delay() {
         let now = Instant::now();
@@ -326,6 +426,8 @@ mod tests {
             name: "Editor".into(),
             width: 300,
             height: 200,
+            pointer: Pointer::Unavailable,
+            triggered: false,
         };
         let prepare = |shortcut| {
             let mut state = State::default();
@@ -385,6 +487,8 @@ mod tests {
             name: "Editor".into(),
             width: 300,
             height: 200,
+            pointer: Pointer::Unavailable,
+            triggered: false,
         };
         for _ in 0..2 {
             s.samples.push_back((now, Sample::Active(win.clone())));

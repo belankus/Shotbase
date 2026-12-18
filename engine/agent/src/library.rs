@@ -565,8 +565,12 @@ impl Library {
             tx.execute("INSERT OR IGNORE INTO seen VALUES(?1)", [id])?;
             if let Ok((img, w, h)) = image {
                 if new_item {
-                    let result = crate::context::estimate(&file.path, &file.stamp, w, h);
-                    tx.execute("UPDATE shots SET app_name=?1,app_reason=?2,app_source=CASE WHEN ?1 IS NULL THEN 'unknown' ELSE 'estimated' END WHERE id=?3 AND app_source='unknown'",params![result.as_ref().ok(),result.as_ref().err(),id])?;
+                    let (app, reason) =
+                        match crate::context::estimate(&file.path, &file.stamp, w, h) {
+                            Ok((app, reason)) => (Some(app), reason),
+                            Err(reason) => (None, reason),
+                        };
+                    tx.execute("UPDATE shots SET app_name=?1,app_reason=?2,app_source=CASE WHEN ?1 IS NULL THEN 'unknown' ELSE 'estimated' END WHERE id=?3 AND app_source='unknown'",params![app,reason,id])?;
                 }
                 let tmp = cache.join(format!("{id}.tmp"));
                 img.save_with_format(&tmp, image::ImageFormat::Png)?;
