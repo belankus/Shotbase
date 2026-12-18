@@ -39,13 +39,14 @@
     <StackPanel x:Name="Folders" Spacing="6"/>
     <Button Content="Exclude subfolder" Click="ExcludeFolder"/>
     <StackPanel x:Name="Exclusions" Spacing="6"/>
+    <Button x:Name="ContextButton" Content="Application context" Click="ContextSettings"/>
    </StackPanel>
    </ScrollViewer>
 
     <Grid ColumnSpacing="8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Button Click="ToggleSidebar" AutomationProperties.Name="Toggle sidebar" ToolTipService.ToolTip="Toggle sidebar"><FontIcon Glyph="&#xE700;" FontSize="16"/></Button>
-     <TextBox x:Name="Search" Grid.Column="1" TextChanged="SearchChanged" PlaceholderText="Search filenames" AutomationProperties.Name="Search filenames" ToolTipService.ToolTip="Find screenshots (Ctrl+F)"/>
+     <TextBox x:Name="Search" Grid.Column="1" TextChanged="SearchChanged" PlaceholderText="Search filenames and apps" AutomationProperties.Name="Search filenames" ToolTipService.ToolTip="Find screenshots (Ctrl+F)"/>
      <Button Grid.Column="2" x:Name="ClearFilters" Click="ClearClick" Content="Clear filters" Visibility="Collapsed"/>
     </Grid>
     <Grid ColumnSpacing="8">
@@ -70,6 +71,7 @@
        <Button x:Name="FavoritesButton" Click="FavoritesClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Favorites">
         <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE734;" FontSize="16"/><TextBlock Text="Favorites"/></StackPanel>
        </Button>
+       <ComboBox Header="Applications" AutomationProperties.Name="Applications" x:Name="AppFilter" HorizontalAlignment="Stretch" SelectionChanged="AppChanged"/>
        <TextBlock Text="Collections" FontWeight="SemiBold" Margin="8,14,0,4"/>
        <StackPanel x:Name="AlbumLinks" Spacing="4"/>
        <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="New collection" HorizontalAlignment="Stretch"/>
@@ -162,9 +164,15 @@
       <TextBlock x:Name="FileNameText" FontWeight="SemiBold" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="Dimensions"/>
       <TextBlock x:Name="LocalDate" TextWrapping="Wrap"/>
+      <TextBlock x:Name="ApplicationText" TextWrapping="Wrap" FontWeight="SemiBold"/>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+       <Button Content="Edit app" Click="EditApp"/>
+       <Button Content="Clear app" Click="ClearApp"/>
+      </StackPanel>
       <TextBlock x:Name="SourceText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
       <Button x:Name="FavoriteButton" Click="FavoriteClick" HorizontalAlignment="Stretch"/>
-      <TextBlock Text="Collections" FontWeight="SemiBold" Margin="0,8,0,0"/>
+
+       <TextBlock Text="Collections" FontWeight="SemiBold" Margin="0,8,0,0"/>
       <StackPanel x:Name="Memberships" Spacing="2"/>
       <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="Create and add" HorizontalAlignment="Stretch"/>
       <TextBlock Text="Location" FontWeight="SemiBold" Margin="0,8,0,0"/>

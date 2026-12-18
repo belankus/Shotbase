@@ -18,13 +18,23 @@ Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox
 
 Under **Settings**, exclude a subfolder or remove a folder. Removing it clears the associated active index entries and previews while keeping originals. When a drive is unavailable, Shotbase keeps its index and automatically checks for reconnection. **Retry** checks immediately.
 
-The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db or library.v2.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db or library.v3.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
 ## Search and organize
 
-Press **Ctrl+F** in the gallery to search filenames. Every word must occur in the filename, in any order and without regard to case. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
+Press **Ctrl+F** in the gallery to search filenames and app labels. Every word must occur in either field, in any order and without regard to case. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
 
 Open a screenshot and use **Add favorite** or select any number of collections in the inspector. On a narrow window, select **Details** first. Creating a collection from the inspector adds the current screenshot to it. Creating one from the sidebar starts it empty. Select a collection in the sidebar to delete it. Deleting a collection leaves other memberships, favorites and original files intact. Removing a folder or excluding a subfolder removes the associated index entries and their organization metadata.
+
+## Application context (experimental)
+
+Use **Applications** to narrow a search, collection or favorites. In the inspector, **Edit app** assigns a manual label and **Clear app** records an explicit Unknown. Both survive rescans.
+
+Estimates are off by default. Under **Settings → Application context**, choose **Estimate source apps**, enter any excluded executable names separated by commas, and save. Exclusions affect future estimates only. Images are still indexed unless their folder is excluded.
+
+The agent samples foreground executable names and window geometry every 150 ms. It considers the last five seconds at file creation, ignores Shotbase and known capture overlays, and clears temporary evidence on Pause or settings changes. Pending matches expire after 20 seconds. Only assigned labels and their source are stored with screenshots. No window titles, clipboard contents or focus history are saved.
+
+Estimates can be wrong, particularly for delayed saves, small crops across windows or newly copied files with fresh timestamps. Old imports, detected switches and images larger than the candidate window stay Unknown.
 
 ## Gallery and timeline
 
@@ -50,7 +60,11 @@ pwsh -NoProfile -File tests/M12.ps1
 pwsh -NoProfile -File tests/Picker.ps1
 pwsh -NoProfile -File tests/M13.ps1
 pwsh -NoProfile -File tests/M14.ps1
+pwsh -NoProfile -File tests/M2.ps1
+pwsh -NoProfile -File tests/T05.ps1
 ```
+
+T05 uses four local WinForms test executables and renders only their own controls. Its controlled results do not measure Snipping Tool accuracy.
 
 Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
 
@@ -64,4 +78,4 @@ M14 exercises multi-word search, filters, preview actions, persistence across re
 
 ## Prototype limits
 
-The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI receives the full metadata snapshot and displays pages of 60 results locally. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. OCR and source application detection are planned. See shared/protocol for sample messages.
+The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI receives the full metadata snapshot and displays pages of 60 results locally. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. OCR is planned. See shared/protocol for sample messages.

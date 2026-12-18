@@ -26,6 +26,9 @@ pub fn paused() -> bool {
 }
 pub fn pause(value: bool) {
     PAUSED.store(value, SeqCst);
+    if value {
+        crate::context::clear();
+    }
     rescan()
 }
 pub fn rescan() {
@@ -72,6 +75,9 @@ impl Monitor {
             // A single dirty bit bounds the queue even when Explorer copies thousands of files.
             let mut watcher =
                 notify::recommended_watcher(|event: notify::Result<notify::Event>| {
+                    if let Ok(ref e) = event {
+                        crate::context::created(e);
+                    }
                     if !paused() && !matches!(event,Ok(ref e) if e.kind.is_access()) {
                         DIRTY.store(true, SeqCst)
                     }
@@ -111,11 +117,16 @@ impl Monitor {
         match method {
             "shots.list" => {}
             "library.snapshot" => return self.lib.snapshot(),
-            "shots.favorite"
+            "shots.app"
+            | "context.configure"
+            | "shots.favorite"
             | "collections.create"
             | "collections.delete"
             | "collections.setMembership" => {
                 self.lib.organize(method, params)?;
+                if method == "context.configure" {
+                    crate::context::configure(self.lib.preferences()?);
+                }
                 self.previous = self.lib.snapshot()?;
                 tray::signal("refresh");
                 return Ok(self.previous.clone());
@@ -164,6 +175,7 @@ pub fn start(home: &Path) -> Result<()> {
             .query_row("SELECT paused FROM settings", [], |r| r.get(0))?,
         SeqCst,
     );
+    crate::context::start(monitor.lib.preferences()?);
     *LIBRARY.lock().unwrap() = Some(monitor);
     thread::spawn(|| {
         let mut last = Instant::now();

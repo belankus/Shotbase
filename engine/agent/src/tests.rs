@@ -226,3 +226,35 @@ fn rename_move_copy_and_cleanup() -> Result<()> {
     assert_eq!(fs::read_dir(&other.0)?.count(), 2);
     Ok(())
 }
+
+#[test]
+fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
+    let dir = Fixture::new("v3")?;
+    let db = Connection::open(dir.0.join("library.db"))?;
+    db.execute_batch(include_str!("../schema.sql"))?;
+    db.execute_batch(include_str!("../migrate2.sql"))?;
+    db.execute_batch(include_str!("../migrate3.sql"))?;
+    db.execute(
+        "INSERT INTO shots(id,root,path,favorite) VALUES(1,1,'offline.png',1)",
+        [],
+    )?;
+    drop(db);
+    let mut lib = Library::open(&dir.0)?;
+    assert!(dir.0.join("library.v3.backup.db").is_file());
+    assert_eq!(lib.preferences()?, (false, String::new()));
+    assert_eq!(lib.snapshot()?["items"][0]["appSource"], "unknown");
+    lib.db.execute(
+        "UPDATE shots SET app_name='Editor',app_source='estimated'",
+        [],
+    )?;
+    lib.organize("shots.app", &json!({"shotId":1,"app":"VS Code"}))?;
+    assert_eq!(lib.snapshot()?["items"][0]["appSource"], "manual");
+    lib.organize("shots.app", &json!({"shotId":1,"app":""}))?;
+    drop(lib);
+    let lib = Library::open(&dir.0)?;
+    let data = lib.snapshot()?;
+    assert_eq!(data["items"][0]["appSource"], "cleared");
+    assert!(data["items"][0]["app"].is_null());
+    assert_eq!(data["items"][0]["favorite"], true);
+    Ok(())
+}

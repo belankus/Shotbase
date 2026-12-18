@@ -1,5 +1,5 @@
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
-. "$PSScriptRoot\M11.ps1" -BuildFolder $BuildFolder -TrayHelpersOnly
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$OrganizerHelpersOnly)
+. "$PSScriptRoot\M12.ps1" -BuildFolder $BuildFolder -LibraryHelpersOnly
 
 function Find-Control($type,$name) {
     Get-Elements | Where-Object {
@@ -42,6 +42,7 @@ function Check-Only($name){
     Check-Status '1 screenshot'
     Wait-Check "Only $name" {Find-Control ListItem $name}
 }
+if($OrganizerHelpersOnly){return}
 try {
     Copy-Item "$PSScriptRoot\fixtures\Alpine.png" "$inbox\code Review.png"
     Copy-Item "$PSScriptRoot\fixtures\Lagoon.png" "$inbox\Code Budget.png"

@@ -1,3 +1,4 @@
+mod context;
 mod pipe;
 mod tray;
 use anyhow::Result;

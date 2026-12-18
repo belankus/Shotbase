@@ -18,7 +18,7 @@ pub struct Library {
     pub cache: PathBuf,
 }
 
-fn key(path: &Path) -> PathBuf {
+pub(crate) fn key(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().to_lowercase())
 }
 fn overlaps(a: &Path, b: &Path) -> bool {
@@ -43,7 +43,7 @@ impl Library {
         let mut db = Connection::open(home.join("library.db"))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))?;
-        ensure!(version <= 3, "Newer database version");
+        ensure!(version <= 4, "Newer database version");
         if version == 0 {
             db.execute_batch(include_str!("../schema.sql"))?;
         }
@@ -76,6 +76,17 @@ impl Library {
             }
             let tx = db.transaction()?;
             tx.execute_batch(include_str!("../migrate3.sql"))?;
+            tx.commit()?;
+        }
+        if version < 4 {
+            if version == 3 {
+                let backup = home.join("library.v3.backup.db");
+                if !backup.exists() {
+                    db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+                }
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate4.sql"))?;
             tx.commit()?;
         }
         Ok(Self { db, cache })
@@ -185,6 +196,34 @@ impl Library {
         };
         let tx = self.db.transaction()?;
         match method {
+            "context.configure" => {
+                let apps = args["excludedApps"]
+                    .as_str()
+                    .ok_or_else(|| anyhow::anyhow!("Expected excluded apps"))?;
+                ensure!(
+                    apps.len() <= 4096 && !apps.chars().any(char::is_control),
+                    "Invalid exclusions"
+                );
+                tx.execute(
+                    "UPDATE settings SET context_enabled=?1, excluded_apps=?2",
+                    params![enabled()?, apps],
+                )?;
+            }
+            "shots.app" => {
+                let name = args["app"]
+                    .as_str()
+                    .ok_or_else(|| anyhow::anyhow!("Expected app"))?
+                    .trim();
+                ensure!(
+                    name.chars().count() <= 80
+                        && !name.chars().any(char::is_control)
+                        && !["unknown", "all apps"]
+                            .iter()
+                            .any(|v| name.eq_ignore_ascii_case(v)),
+                    "Invalid application name"
+                );
+                ensure!(tx.execute("UPDATE shots SET app_name=NULLIF(?1,''),app_source=CASE WHEN ?1='' THEN 'cleared' ELSE 'manual' END WHERE id=?2 AND valid=1",params![name,shot()?])?==1,"Screenshot missing");
+            }
             "shots.favorite" => {
                 ensure!(
                     tx.execute(
@@ -254,12 +293,19 @@ impl Library {
         Ok(result)
     }
 
+    pub fn preferences(&self) -> Result<(bool, String)> {
+        Ok(self.db.query_row(
+            "SELECT context_enabled,excluded_apps FROM settings",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
     pub fn snapshot(&self) -> Result<Value> {
         let mut items = vec![];
         let mut failed = vec![];
-        let mut stmt = self
-            .db
-            .prepare("SELECT id,path,valid,favorite,stamp FROM shots ORDER BY id DESC")?;
+        let mut stmt = self.db.prepare(
+            "SELECT id,path,valid,favorite,stamp,app_name,app_source FROM shots ORDER BY id DESC",
+        )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let id: i64 = row.get(0)?;
@@ -284,7 +330,7 @@ impl Library {
                 };
                 items.push(json!({
                     "id":id, "name":name, "path":path, "favorite":row.get::<_,bool>(3)?,
-                    "stamp":stamp, "thumbnail":format!("{id}.png"),
+                    "app":row.get::<_,Option<String>>(5)?,"appSource":row.get::<_,String>(6)?,"stamp":stamp, "thumbnail":format!("{id}.png"),
                     "fileTimeUtc":time, "timeSource":source
                 }));
             } else {
@@ -297,7 +343,7 @@ impl Library {
             .db
             .query_row("SELECT paused FROM settings", [], |r| r.get(0))?;
         Ok(
-            json!({"items":items,"collections":self.collections()?,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
+            json!({"contextEnabled":self.preferences()?.0,"excludedApps":self.preferences()?.1,"items":items,"collections":self.collections()?,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
         )
     }
     pub fn clean(&self) -> Result<()> {
@@ -414,7 +460,7 @@ fn open_stable(file: &Candidate) -> Option<(fs::File, String)> {
     None
 }
 
-fn preview(f: fs::File, path: &Path) -> Result<image::DynamicImage> {
+fn preview(f: fs::File, path: &Path) -> Result<(image::DynamicImage, u32, u32)> {
     let mut reader = image::ImageReader::with_format(
         io::BufReader::new(f),
         image::ImageFormat::from_path(path)?,
@@ -424,7 +470,8 @@ fn preview(f: fs::File, path: &Path) -> Result<image::DynamicImage> {
     limits.max_image_height = Some(16384);
     limits.max_alloc = Some(256 * 1024 * 1024);
     reader.limits(limits);
-    Ok(reader.decode()?.thumbnail(480, 480))
+    let img = reader.decode()?;
+    Ok((img.thumbnail(480, 480), img.width(), img.height()))
 }
 
 impl Library {
@@ -495,6 +542,7 @@ impl Library {
                     id = Some(old)
                 }
             }
+            let new_item = id.is_none();
             let image = preview(f, &file.path);
             if !fs::metadata(&file.path).is_ok_and(|m| stamp(&m) == file.stamp) {
                 retry = true;
@@ -504,7 +552,12 @@ impl Library {
  ON CONFLICT(id) DO UPDATE SET root=excluded.root,path=excluded.path,identity=excluded.identity,stamp=excluded.stamp,valid=excluded.valid RETURNING id",
  params![id,file.root,path,identity,file.stamp,image.is_ok()],|row|row.get::<_,i64>(0))?;
             tx.execute("INSERT OR IGNORE INTO seen VALUES(?1)", [id])?;
-            if let Ok(img) = image {
+            if let Ok((img, w, h)) = image {
+                if new_item
+                    && let Some(app) = crate::context::estimate(&file.path, &file.stamp, w, h)
+                {
+                    tx.execute("UPDATE shots SET app_name=?1,app_source='estimated' WHERE id=?2 AND app_source='unknown'",params![app,id])?;
+                }
                 let tmp = cache.join(format!("{id}.tmp"));
                 img.save_with_format(&tmp, image::ImageFormat::Png)?;
                 fs::rename(tmp, cache.join(format!("{id}.png")))?;

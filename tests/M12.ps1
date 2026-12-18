@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$LibraryHelpersOnly)
 . "$PSScriptRoot\M11.ps1" -BuildFolder $BuildFolder -TrayHelpersOnly
 function Invoke-Library($method='library.snapshot',$params=@{},[switch]$ExpectError){
  $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$key,[IO.Pipes.PipeDirection]::InOut)
@@ -34,6 +34,7 @@ function Disconnect-FixtureDrive {
  if($LASTEXITCODE){throw 'Could not unmap fixture drive'}
  $script:mapped=$false
 }
+if($LibraryHelpersOnly){return}
 $mapped=$false
 try{
  Copy-Item "$PSScriptRoot\fixtures\Alpine.png" $inbox

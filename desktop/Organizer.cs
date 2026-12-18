@@ -41,9 +41,67 @@ public sealed partial class Gallery
         Search.SelectAll();
     }
 
+    bool contextEnabled;
+    string excludedApps,selectedApp;
+    string[] appChoices=Array.Empty<string>();
+
+    void AppChanged(object sender,SelectionChangedEventArgs args)
+    {
+        if(resetting || Shots==null)return;
+        selectedApp=AppFilter.SelectedIndex>0?(string)AppFilter.SelectedItem:null;
+        Refilter();
+    }
+
+    async void ContextSettings(object sender,RoutedEventArgs args)
+    {
+        var enabled=new CheckBox { Content="Estimate source apps",IsChecked=contextEnabled };
+        var apps=new TextBox { Header="Excluded apps (comma-separated)",PlaceholderText="chrome.exe, Teams",Text=excludedApps,MaxLength=1024 };
+        var panel=new StackPanel { Spacing=12 };
+        panel.Children.Add(new TextBlock {TextWrapping=TextWrapping.Wrap,
+            Text="If enabled, Shotbase checks the active app every 150 ms and uses the last 5 seconds to estimate the source of new screenshots. Evidence stays in memory for up to 30 seconds. Labels are saved locally. Pause clears the buffer. No window titles are collected."});
+        panel.Children.Add(enabled);
+        panel.Children.Add(apps);
+        panel.Children.Add(new TextBlock {TextWrapping=TextWrapping.Wrap,
+            Text="Excluded apps still have their screenshots indexed without estimates. Use Exclude subfolder to keep images out of the library."});
+        var dialog=new ContentDialog { XamlRoot=Root.XamlRoot,Title="Application context · Experimental",
+            Content=panel,PrimaryButtonText="Save",CloseButtonText="Cancel" };
+        if(await dialog.ShowAsync()==ContentDialogResult.Primary)
+            await Load("context.configure",new { enabled=enabled.IsChecked==true,excludedApps=apps.Text });
+    }
+
+    async void EditApp(object sender,RoutedEventArgs args)
+    {
+        var id=ordered[cursor].Entry.Id;
+        var input=new TextBox { Text=latest.First(e=>e.Id==id).App??"",MaxLength=80,Header="Application name" };
+        AutomationProperties.SetName(input,"Application name");
+        var dialog=new ContentDialog { XamlRoot=Root.XamlRoot,Title="Edit app",Content=input,
+            PrimaryButtonText="Save",CloseButtonText="Cancel",IsPrimaryButtonEnabled=false };
+        input.TextChanged+=(_,_)=>dialog.IsPrimaryButtonEnabled=!string.IsNullOrWhiteSpace(input.Text)
+            && !new[]{"Unknown","All apps"}.Contains(input.Text.Trim(),StringComparer.OrdinalIgnoreCase);
+        if(await dialog.ShowAsync()==ContentDialogResult.Primary)
+            await Load("shots.app",new { shotId=id,app=input.Text });
+    }
+
+    async void ClearApp(object sender,RoutedEventArgs args)=>
+        await Load("shots.app",new { shotId=ordered[cursor].Entry.Id,app="" });
+
     void SetLibrary(Listing data)
     {
         failures=data.Failed;
+        contextEnabled=data.ContextEnabled;
+        excludedApps=data.ExcludedApps;
+        ContextButton.Content=contextEnabled?"Application context · On":"Application context · Off";
+        var choices=data.Items.Select(e=>e.App??"Unknown").Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).Prepend("All apps").ToArray();
+        if(!choices.SequenceEqual(appChoices))
+        {
+            resetting=true;
+            appChoices=choices;
+            AppFilter.ItemsSource=choices;
+            AppFilter.SelectedIndex=Math.Max(0,Array.FindIndex(choices,n=>string.Equals(n,selectedApp,StringComparison.OrdinalIgnoreCase)));
+            selectedApp=AppFilter.SelectedIndex>0?(string)AppFilter.SelectedItem:null;
+            resetting=false;
+        }
         var incoming=data.Collections??Array.Empty<Album>();
         if(albums.Length!=incoming.Length || albums.Zip(incoming).Any(pair=>
             pair.First.Id!=pair.Second.Id || pair.First.Name!=pair.Second.Name ||
@@ -85,13 +143,15 @@ public sealed partial class Gallery
         var words=Search.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
         var ids=albums.FirstOrDefault(a=>a.Id==filter)?.ShotIds.ToHashSet();
         return entries.Where(e=>(filter!=Stars||e.Favorite) && (ids==null||ids.Contains(e.Id))
-            && words.All(word=>e.Name.Contains(word,StringComparison.OrdinalIgnoreCase)));
+            && (selectedApp==null || string.Equals(e.App??"Unknown",selectedApp,StringComparison.OrdinalIgnoreCase))
+            && words.All(word=>e.Name.Contains(word,StringComparison.OrdinalIgnoreCase)
+                || (e.App??"Unknown").Contains(word,StringComparison.OrdinalIgnoreCase)));
     }
 
     void UpdateStatus()
     {
         int count=ordered.Count;
-        bool filtered=filter!=All || !string.IsNullOrWhiteSpace(Search.Text);
+        bool filtered=selectedApp!=null || filter!=All || !string.IsNullOrWhiteSpace(Search.Text);
         ClearFilters.Visibility=filtered?Visibility.Visible:Visibility.Collapsed;
         Status.Text=count switch {
             0 when filtered=>"No matches",
@@ -123,6 +183,8 @@ public sealed partial class Gallery
     void ClearClick(object sender,RoutedEventArgs e)
     {
         resetting=true;
+        selectedApp=null;
+        AppFilter.SelectedIndex=0;
         Search.Text="";
         resetting=false;
         SelectFilter(All);
@@ -179,6 +241,12 @@ public sealed partial class Gallery
     {
         var item=latest.FirstOrDefault(e=>e.Id==shotId);
         if(item==null)return;
+        ApplicationText.Text=item.AppSource switch {
+            "estimated"=>item.App+" · Estimated",
+            "manual"=>item.App+" · Manual",
+            "cleared"=>"Unknown · Cleared manually",
+            _=>"Unknown"
+        };
         FavoriteButton.Content=item.Favorite?"★  Remove favorite":"☆  Add favorite";
         AutomationProperties.SetName(FavoriteButton,item.Favorite?"Remove favorite":"Add favorite");
         Memberships.Children.Clear();

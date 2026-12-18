@@ -1,0 +1,3 @@
+{"v":1,"id":"prefs","method":"context.configure","params":{"enabled":false,"excludedApps":"chrome.exe, Teams"}}
+{"v":1,"id":"manual","method":"shots.app","params":{"shotId":1,"app":"VS Code"}}
+{"v":1,"id":"clear","method":"shots.app","params":{"shotId":1,"app":""}}
