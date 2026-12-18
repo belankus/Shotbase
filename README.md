@@ -1,6 +1,6 @@
 # <img src="assets/shotbase.svg" width="40" alt=""> Shotbase
 
-Windows 11 screenshot organizer. M0 is a local prototype: a Rust process scans one inbox, indexes PNG and JPEG files in SQLite and generates previews. A C# WinUI 3 window requests the list over a local named pipe.
+Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent scans one inbox, indexes PNG and JPEG files in SQLite and generates previews. A C# WinUI 3 gallery requests the list over a local named pipe.
 
 ## Build and run
 
@@ -14,7 +14,13 @@ dotnet build desktop/Shotbase.slnx -p:Platform=x64
 & (Get-Item desktop/bin/x64/Debug/*/win-x64/Shotbase.exe).FullName
 ```
 
-Choose **Open inbox**, copy screenshots there and press **F5** or **Refresh**. The default folder is %LOCALAPPDATA%/Shotbase/Inbox. The agent writes library.db and cache beside the inbox. It remains available when the window closes. Stop shotbase-agent.exe in Task Manager before rebuilding if the executable is locked. F5 restarts a stopped agent. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+Choose **Open inbox**, copy screenshots there and press **F5** or **Refresh**. The default folder is %LOCALAPPDATA%/Shotbase/Inbox. The agent writes library.db and cache beside the inbox. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+
+## System tray
+
+Closing the gallery leaves the agent running. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. **Settings** lets you choose the app theme. The tray icon follows the system taskbar theme.
+
+Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**. Scanning is manual until the folder watcher is available.
 
 ## Verification
 
@@ -23,9 +29,12 @@ cargo fmt --manifest-path engine/Cargo.toml --all --check
 cargo test --locked --manifest-path engine/Cargo.toml
 cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings
 pwsh -NoProfile -File tests/M0.ps1
+pwsh -NoProfile -File tests/M11.ps1
 ```
 
 Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
+
+The M1.1 suite also opens a temporary inbox in Explorer, checks tray commands and process lifetimes, and removes only its own test icon before simulating the TaskbarCreated broadcast. It does not restart Explorer.
 
 ## Prototype limits
 

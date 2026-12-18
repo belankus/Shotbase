@@ -1,13 +1,55 @@
 using Microsoft.UI.Xaml;
+using System;
+using System.Threading;
+using System.Runtime.InteropServices;
 namespace Shotbase;
 
 public partial class App : Application
 {
-    Window window;
+    Gallery window;
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hwnd);
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // The activation event also claims the single UI slot for this profile.
+        var open = new EventWaitHandle(false, EventResetMode.AutoReset, Agent.Pipe+"-open", out bool first);
+        if (!first)
+        {
+            open.Set();
+            open.Dispose();
+            Exit();
+            return;
+        }
+        var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit")};
         window = new Gallery();
+        var queue = window.DispatcherQueue;
+        var listener = new Thread(() =>
+        {
+            while (true)
+            {
+                int command = WaitHandle.WaitAny(commands);
+                if (!queue.TryEnqueue(() => Handle(command)) || command == 3) break;
+            }
+        }) {IsBackground=true, Name="Shotbase tray events"};
+        listener.Start();
         window.Activate();
+        if (Array.IndexOf(Environment.GetCommandLineArgs(),"settings") >= 0)
+            window.Settings();
+    }
+
+    static EventWaitHandle Signal(string name) =>
+        new(false,EventResetMode.AutoReset,Agent.Pipe+"-"+name);
+
+    void Handle(int command)
+    {
+        if (command == 3) { window.Close(); return; }
+        if (command == 2) { window.Rescan(); return; }
+        if (window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter p
+            && p.State == Microsoft.UI.Windowing.OverlappedPresenterState.Minimized)
+            p.Restore();
+        window.Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        if (command == 1) window.Settings();
     }
 }

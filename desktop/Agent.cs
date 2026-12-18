@@ -17,10 +17,13 @@ static class Agent
     internal static readonly string Home = Environment.GetEnvironmentVariable("SHOTBASE_HOME")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase");
     internal static readonly string Inbox = Path.Combine(Home, "Inbox");
-    static readonly string Pipe = "Shotbase-" + WindowsIdentity.GetCurrent().User.Value +
+    internal static readonly string Pipe = "Shotbase-" + WindowsIdentity.GetCurrent().User.Value +
         "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Home)))[..16];
 
-    internal static async Task<Listing> ListAsync()
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int id);
+
+    internal static async Task<(Listing Data, int Pid)> ListAsync()
     {
         Directory.CreateDirectory(Inbox);
         using var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut,
@@ -32,6 +35,9 @@ static class Agent
                 { WorkingDirectory=Home, CreateNoWindow=true, UseShellExecute=false });
             await pipe.ConnectAsync(5000);
         }
+        // Capture the PID before the server flushes and disconnects the response.
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out int pid))
+            throw new IOException("Agent disconnected");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await pipe.WriteAsync("{\"v\":1,\"id\":\"m0\",\"method\":\"shots.list\",\"params\":{}}\n"u8.ToArray(),timeout.Token);
         using var reader = new StreamReader(pipe);
@@ -39,6 +45,6 @@ static class Agent
         var root = doc.RootElement;
         if (!root.TryGetProperty("result",out var result) || root.GetProperty("id").GetString()!="m0")
             throw new IOException("Index unavailable");
-        return result.Deserialize<Listing>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return (result.Deserialize<Listing>(new JsonSerializerOptions(JsonSerializerDefaults.Web)),pid);
     }
 }

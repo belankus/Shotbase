@@ -1,4 +1,5 @@
 mod pipe;
+mod tray;
 use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -8,7 +9,12 @@ use std::{
     path::Path,
 };
 
+static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn index(home: &Path) -> Result<Value> {
+    let _guard = SCAN
+        .lock()
+        .map_err(|_| anyhow::anyhow!("scan unavailable"))?;
     let inbox = home.join("Inbox");
     let cache = home.join("cache");
     fs::create_dir_all(&inbox)?;
@@ -76,7 +82,17 @@ fn reply(home: &Path, req: Value) -> Value {
 fn main() -> Result<()> {
     let home = env::current_dir()?;
     let name = env::args().nth(1).expect("pipe name");
-    let mut server = pipe::create(&name)?;
+    let server = pipe::create(&name)?;
+    std::thread::spawn(move || {
+        if let Err(error) = serve(server, &home) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+    });
+    tray::run(name)
+}
+
+fn serve(mut server: fs::File, home: &Path) -> Result<()> {
     loop {
         pipe::connect(&server)?;
         let mut line = String::new();
@@ -84,7 +100,7 @@ fn main() -> Result<()> {
             .read_line(&mut line)
             .is_ok()
         {
-            let response = reply(&home, serde_json::from_str(&line).unwrap_or_default());
+            let response = reply(home, serde_json::from_str(&line).unwrap_or_default());
             let _ = writeln!(server, "{response}");
         }
         pipe::finish(&server);

@@ -13,8 +13,18 @@
   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
    <Button Click="Inbox" Content="Open inbox" AccessKey="I"/>
    <Button x:Name="Reload" Click="Refresh" Content="Refresh" AccessKey="R" Style="{StaticResource AccentButtonStyle}"/>
+   <Button Click="ToggleSettings" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings"><FontIcon Glyph="&#xE713;" FontSize="16"/></Button>
   </StackPanel>
   <StackPanel Grid.Row="2" Spacing="4">
+   <StackPanel x:Name="Preferences" Visibility="Collapsed" Spacing="6" Margin="0,0,0,12">
+    <TextBlock Text="Settings" Style="{StaticResource SubtitleTextBlockStyle}"/>
+    <ComboBox Header="App theme" x:Name="ThemeChoice" SelectionChanged="ThemeChanged">
+     <ComboBoxItem Content="Use system setting"/>
+     <ComboBoxItem Content="Light"/>
+     <ComboBoxItem Content="Dark"/>
+    </ComboBox>
+    <TextBlock Text="Closing the gallery keeps Shotbase in the system tray. Use Quit Shotbase to exit." TextWrapping="Wrap"/>
+   </StackPanel>
    <TextBlock Text="All screenshots" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
    <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.AutomationId="Status" AutomationProperties.LiveSetting="Polite"/>
   </StackPanel>

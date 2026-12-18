@@ -1,5 +1,5 @@
 # Run from PowerShell 7 after building Debug x64.
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$HelpersOnly)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName System.Drawing
@@ -83,6 +83,7 @@ function Start-Gallery($expected){
  Assert-Gallery $expected
 }
 function Get-Hashes { (Get-FileHash "$inbox\*" -Algorithm SHA256).Hash -join ',' }
+if ($HelpersOnly) {return}
 try {
  $env:SHOTBASE_TEST_SCALE=''
  $env:SHOTBASE_TEST_THEME=''
