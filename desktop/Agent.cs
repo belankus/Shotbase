@@ -9,7 +9,8 @@ using System.Threading;
 
 namespace Shotbase;
 
-record Entry(long Id, string Name, string Thumbnail, string Path, bool Favorite, string Stamp);
+record Entry(long Id, string Name, string Thumbnail, string Path, bool Favorite, string Stamp,
+             long FileTimeUtc, string TimeSource);
 record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused);
 class LibraryException(string message) : Exception(message);
 

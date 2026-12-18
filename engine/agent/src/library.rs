@@ -171,7 +171,24 @@ impl Library {
                 .unwrap_or_default()
                 .to_string_lossy();
             if row.get::<_, bool>(2)? {
-                items.push(json!({"id":id,"name":name,"path":path,"favorite":row.get::<_,bool>(3)?,"stamp":row.get::<_,String>(4)?,"thumbnail":format!("{id}.png")}));
+                // v2 stores UTC Windows FILETIME values in the metadata stamp.
+                // Use the persisted value so offline folders remain in their original groups.
+                let stamp: String = row.get(4)?;
+                let mut times = stamp
+                    .split(':')
+                    .take(2)
+                    .map(|s| s.parse::<i64>().unwrap_or(0));
+                let created = times.next().unwrap_or(0);
+                let (time, source) = if created > 0 {
+                    (created, "created")
+                } else {
+                    (times.next().unwrap_or(0), "modified")
+                };
+                items.push(json!({
+                    "id":id, "name":name, "path":path, "favorite":row.get::<_,bool>(3)?,
+                    "stamp":stamp, "thumbnail":format!("{id}.png"),
+                    "fileTimeUtc":time, "timeSource":source
+                }));
             } else {
                 failed.push(name.into_owned());
             }

@@ -20,6 +20,12 @@ Under **Settings**, exclude a subfolder or remove a folder. Removing it clears t
 
 The agent stores library.db and cache beside the inbox. On first upgrade from M0/M1.1 it saves a separate library.v1.backup.db that can contain old file names. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
+## Gallery and timeline
+
+Screenshots are sorted newest first, with descending library ID breaking ties. Local calendar days determine **Today**, **Yesterday** and older date headings. The inspector labels estimates based on file creation time, falling back to modification time. A copied file may have a different creation date from the original capture.
+
+Click a tile or press **Enter** to preview. Use **Left** and **Right** to navigate and **Esc** to return to the original tile. On narrow windows, select **Details** to see the timestamp, dimensions and location. **Copy image** operates on the original file. If it is unavailable, the viewer shows the cached thumbnail instead.
+
 ## System tray
 
 Closing the gallery leaves the agent running. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. **Settings** lets you choose the app theme. The tray icon follows the system taskbar theme.
@@ -36,6 +42,7 @@ pwsh -NoProfile -File tests/M0.ps1
 pwsh -NoProfile -File tests/M11.ps1
 pwsh -NoProfile -File tests/M12.ps1
 pwsh -NoProfile -File tests/Picker.ps1
+pwsh -NoProfile -File tests/M13.ps1
 ```
 
 Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
@@ -43,6 +50,8 @@ Run on an interactive Windows desktop and leave focus on the test windows. The s
 The M1.1 suite also opens a temporary inbox in Explorer, checks tray commands and process lifetimes, and removes only its own test icon before simulating the TaskbarCreated broadcast. It does not restart Explorer.
 
 M12 creates a temporary drive mapping with SUBST pointed at test data and removes the mapping after the test. Picker exercises the Windows folder picker and both outcomes of the removal dialog.
+
+M13 checks grouping across midnight and UTC offsets using a debug-only clock, then verifies the compact inspector, thumbnail virtualization and scroll/focus restoration. It does not change Windows date or time settings.
 
 ## Prototype limits
 

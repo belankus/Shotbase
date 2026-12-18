@@ -44,6 +44,35 @@ fn protocol_and_reopen() -> Result<()> {
 }
 
 #[test]
+fn offline_timeline_uses_persisted_utc_and_fallback() -> Result<()> {
+    let dir = Fixture::new("timeline")?;
+    let lib = Library::open(&dir.0)?;
+    lib.db.execute("UPDATE roots SET offline=1", [])?;
+    for (stamp, source, utc) in [
+        (
+            "133000000000000001:133000000000000002:99",
+            "created",
+            133000000000000001_i64,
+        ),
+        (
+            "0:133000000000000002:99",
+            "modified",
+            133000000000000002_i64,
+        ),
+        ("", "modified", 0),
+    ] {
+        lib.db.execute(
+            "INSERT OR REPLACE INTO shots(id,root,path,stamp) VALUES(1,1,'offline.png',?1)",
+            [stamp],
+        )?;
+        let data = lib.snapshot()?;
+        assert_eq!(data["items"][0]["timeSource"], source);
+        assert_eq!(data["items"][0]["fileTimeUtc"], utc);
+    }
+    Ok(())
+}
+
+#[test]
 fn upgrade_existing_library() -> Result<()> {
     let dir = Fixture::new("upgrade")?;
     let db = Connection::open(dir.0.join("library.db"))?;

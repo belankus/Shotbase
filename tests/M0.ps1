@@ -64,10 +64,16 @@ function Assert-Gallery($expected){
  $tile=$nodes | Where-Object {$_.Current.ControlType.ProgrammaticName -eq 'ControlType.ListItem'} | Select-Object -First 1
  if(!$tile -or $tile.Current.BoundingRectangle.Width -le 0){throw "No gallery item rendered: $names"}
  if($env:SHOTBASE_TEST_SCALE){
-  $width=$tile.Current.BoundingRectangle.Width
+  # The tile width now changes with the column count. Measure scale on the fixed-size logo.
+  $logo=$nodes | Where-Object {$_.Current.AutomationId -eq 'Brand'} | Select-Object -First 1
+  $width=$logo.Current.BoundingRectangle.Width
+  $list=$nodes | Where-Object {$_.Current.AutomationId -eq 'Shots'} | Select-Object -First 1
+  $viewport=$list.Current.BoundingRectangle
+  $bounds=$tile.Current.BoundingRectangle
+  if($bounds.Right -gt $viewport.Right+1 -or $bounds.Y -ge $viewport.Bottom){throw 'Tile outside viewport'}
   if ($env:SHOTBASE_TEST_SCALE -eq '125') { $script:baseWidth=$width }
   elseif ([Math]::Abs($width/$script:baseWidth - 1.6) -gt 0.05) {throw "Unexpected scale ratio: $width / $script:baseWidth"}
-  "Tile width $width px"
+  "Logo $width px, tile $($bounds.Width) px"
  }
  $files=Get-ChildItem "$env:SHOTBASE_HOME\cache" -Filter *.png
  if($files.Count -ne [int]$expected.Substring(0,1)){throw 'Wrong cache count'}

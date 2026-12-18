@@ -1,13 +1,10 @@
 using System;
 using System.IO;
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage;
 
 namespace Shotbase;
-public sealed record Shot(string Name, BitmapImage Preview);
 
 public sealed partial class Gallery : Window
 {
@@ -24,6 +21,7 @@ public sealed partial class Gallery : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(980,720));
         Root.Loaded += Refresh;
+        InitializeTimeline();
 #if DEBUG
         ConfigureTestDisplay();
 #endif
@@ -42,7 +40,11 @@ public sealed partial class Gallery : Window
         catch(Exception ex) { Status.Text="Could not save theme. "+ex.Message; }
     }
 
-    internal void Settings() => Preferences.Visibility=Visibility.Visible;
+    internal void Settings()
+    {
+        if (Viewer.Visibility==Visibility.Visible) ClosePreview();
+        Preferences.Visibility=Visibility.Visible;
+    }
     void ToggleSettings(object sender,RoutedEventArgs e) =>
         Preferences.Visibility=Preferences.Visibility==Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
@@ -68,7 +70,6 @@ public sealed partial class Gallery : Window
     void Refresh(object sender, RoutedEventArgs e) => _ = Load("shots.list");
 
     bool paused, pending;
-    Dictionary<long,(string Stamp,BitmapImage Preview)> previews = new();
     readonly System.Threading.SemaphoreSlim requests = new(1);
     async Task Load(string method, object parameters=null)
     {
@@ -81,26 +82,8 @@ public sealed partial class Gallery : Window
         {
             var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
             ShowFolders(data);
-            var shots=new List<Shot>();
-            var current=new Dictionary<long,(string Stamp,BitmapImage Preview)>();
-            foreach (var item in data.Items)
-            {
-                BitmapImage bitmap;
-                if(previews.TryGetValue(item.Id,out var cached) && cached.Stamp==item.Stamp)
-                    bitmap=cached.Preview;
-                else
-                {
-                    var file=await StorageFile.GetFileFromPathAsync(Path.Combine(Agent.Home,"cache",item.Id+".png"));
-                    using var stream=await file.OpenReadAsync();
-                    bitmap=new BitmapImage();
-                    await bitmap.SetSourceAsync(stream);
-                }
-                current[item.Id]=(item.Stamp,bitmap);
-                shots.Add(new Shot(item.Name,bitmap));
-            }
-            previews=current;
-            Shots.ItemsSource=shots;
-            Status.Text=shots.Count switch {0=>"Add a folder or copy screenshots into the inbox.",1=>"1 screenshot",_=>$"{shots.Count} screenshots"};
+            UpdateTimeline(data.Items);
+            Status.Text=data.Items.Length switch {0=>"Add a folder or copy screenshots into the inbox.",1=>"1 screenshot",_=>$"{data.Items.Length} screenshots"};
             if(data.Failed.Length>0) Status.Text+=" · Could not read: "+string.Join(", ",data.Failed);
             Reload.Content=data.Offline.Length==0?"Refresh":"Retry";
             WatchAgent(pid);
