@@ -1,0 +1,34 @@
+<Window x:Class="Shotbase.Gallery" Title="Shotbase"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Shotbase">
+ <Grid x:Name="Root" Padding="20" RowSpacing="14" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+  <Grid.KeyboardAccelerators>
+   <KeyboardAccelerator Key="F5" Invoked="RefreshKey"/>
+  </Grid.KeyboardAccelerators>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <StackPanel Orientation="Horizontal" Spacing="10">
+   <Border CornerRadius="8" Background="#505CE5" Width="34" Height="34"><FontIcon Foreground="White" Glyph="&#xE722;"/></Border>
+   <TextBlock Text="Shotbase" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
+  </StackPanel>
+  <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+   <Button Click="Inbox" Content="Open inbox" AccessKey="I"/>
+   <Button x:Name="Reload" Click="Refresh" Content="Refresh" AccessKey="R" Style="{StaticResource AccentButtonStyle}"/>
+  </StackPanel>
+  <StackPanel Grid.Row="2" Spacing="4">
+   <TextBlock Text="All screenshots" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
+   <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.AutomationId="Status" AutomationProperties.LiveSetting="Polite"/>
+  </StackPanel>
+  <GridView x:Name="Shots" Grid.Row="3" SelectionMode="Single" AutomationProperties.Name="Screenshots">
+   <GridView.ItemTemplate>
+    <DataTemplate x:DataType="local:Shot">
+     <StackPanel Width="204" Margin="5" Spacing="7" AutomationProperties.Name="{x:Bind Name}">
+      <Border CornerRadius="7" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+       <Image Source="{x:Bind Preview}" Stretch="Uniform" Height="120" AutomationProperties.Name="{x:Bind Name}"/>
+      </Border>
+      <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"/>
+     </StackPanel>
+    </DataTemplate>
+   </GridView.ItemTemplate>
+  </GridView>
+ </Grid>
+</Window>

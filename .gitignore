@@ -1,0 +1,6 @@
+/engine/target/
+/desktop/bin/
+/desktop/obj/
+.vs/
+*.user
+/tests/.runs/

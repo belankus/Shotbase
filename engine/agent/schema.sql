@@ -1,0 +1,8 @@
+BEGIN;
+CREATE TABLE shots (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  present INTEGER NOT NULL
+);
+PRAGMA user_version=1;
+COMMIT;
