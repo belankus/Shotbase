@@ -40,6 +40,29 @@ The inspector reports **High** confidence when focus and three consecutive point
 
 A crop can exceed window bounds. An exact match to any monitor or the virtual desktop uses the active app. Without a capture signal, an image at least twice the width or height of the window is treated as a possible composite unless it matches a display. Recent focus switches, excluded apps and old imports can still produce Unknown. Use **Edit app** to correct a label.
 
+## Region attribution experiment (M2.3)
+
+The gallery still uses hybrid estimates. A PNG's dimensions do not identify the selected desktop rectangle. The separate Rust example evaluates explicit selection coordinates and opaque window frames in physical pixels. It does not monitor the desktop or write labels to the library.
+
+Run from the repository root with PowerShell 7 on Windows. The last two commands need an extended desktop. Replace 1920 with the secondary monitor's physical X origin and add `-CanvasOffsetY` if it is vertically offset.
+
+```powershell
+cargo test --locked --manifest-path engine/Cargo.toml --all-targets
+cargo build --locked --manifest-path engine/Cargo.toml --example region
+pwsh -NoProfile -File tests/T053.ps1 -RequireExtended
+pwsh -NoProfile -File tests/T052.ps1 -CanvasOffsetX 1920
+```
+
+T053 moves two fixture windows, queries their visible frame bounds and tests known selections on each display and across their shared edge. T052 needs the Debug gallery build and temporarily moves the pointer. It uses a simulated capture overlay.
+
+The example reads one JSON object from stdin. Each rectangle is [left, top, right, bottom] with exclusive right and bottom edges. The drag may run in either direction. List visible windows from front to back and use a null app for a protected surface.
+
+```json
+{"drag":[0,0,400,100],"monitors":[[0,0,1920,1080]],"windows":[{"app":"Editor","rect":[0,0,200,100]},{"app":"Browser","rect":[0,0,400,100]}]}
+```
+
+This example returns `multiple` with 20,000 visible pixels per app. Each pixel counts once. The experiment recommends multiple apps when the second app covers at least 25% of the selection on real displays. Otherwise it recommends a single app at 70% coverage or higher, and Unknown below that. These are provisional thresholds. Exposed protected surfaces force Unknown. Desktop space counts toward the total, gaps between displays do not. Transparency and irregular window shapes are outside the model.
+
 ## Gallery and timeline
 
 Screenshots are sorted newest first, with descending library ID breaking ties. Local calendar days determine **Today**, **Yesterday** and older date headings. The inspector labels estimates based on file creation time, falling back to modification time. A copied file may have a different creation date from the original capture.

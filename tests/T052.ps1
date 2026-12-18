@@ -1,18 +1,35 @@
 # Interactive test. Move the cursor over controlled windows and restore it on exit.
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[int]$CanvasOffsetX=0,[int]$CanvasOffsetY=0)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public class HybridTest {
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after,int x,int y,int w,int height,int flags);
- [DllImport("user32.dll")] public static extern bool SetPhysicalCursorPos(int x,int y);
  [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out long xy);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,int msg,int id,IntPtr next);
  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
- public static void Restore(long xy){SetPhysicalCursorPos((int)xy,(int)(xy>>32));}
+ [DllImport("user32.dll")] static extern IntPtr WindowFromPhysicalPoint(long xy);
+ [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,int flag);
+ [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out long pt);
+ public static void PointAt(int x,int y,IntPtr expected){
+    var previous=SetThreadDpiAwarenessContext((IntPtr)(-4));
+    try{
+        if(!SetCursorPos(x,y))throw new Exception("Could not position cursor");
+        long phys,logical;
+        GetPhysicalCursorPos(out phys);GetCursorPos(out logical);
+        if(GetAncestor(WindowFromPhysicalPoint(phys),2)!=expected)
+            throw new Exception("Unexpected hit at "+x+","+y+" physical "+(int)phys+","+(phys>>32)+" logical "+(int)logical+","+(logical>>32));
+    }finally{SetThreadDpiAwarenessContext(previous);}
+ }
+ public static void Restore(long xy){
+    var previous=SetThreadDpiAwarenessContext((IntPtr)(-4));
+    try{SetCursorPos((int)xy,(int)(xy>>32));}
+    finally{SetThreadDpiAwarenessContext(previous);}
+ }
 }
 '@
 $apps=@()
@@ -28,9 +45,10 @@ function Select-TestWindow($index){
     Start-Sleep -Milliseconds 400
     if([HybridTest]::GetForegroundWindow() -ne $target){throw 'Focus change failed'}
 }
-function Test-Capture($name,$x,$width,$height,$expected,$reason){
+function Test-Capture($name,$x,$width,$height,$expected,$reason,$y=220){
     Select-TestWindow 0
-    if(![HybridTest]::SetPhysicalCursorPos($x,220)){throw 'Could not position cursor'}
+    $target=if($name -in 'passive','full','excluded'){1}else{0}
+    [HybridTest]::PointAt($x,$y,$apps[$target].MainWindowHandle)
     Start-Sleep -Milliseconds 1050
     Select-TestWindow 2
     # Synthetic PNG dimensions, no desktop pixels or clipboard access.
@@ -72,11 +90,20 @@ try{
     Test-Capture 'overlap' 400 180 120 TestDraft agreement
     # Place the canvas above the overlay, then bring Draft back to foreground.
     Select-TestWindow 1
-    Test-Capture 'passive' 620 200 100 TestCanvas pointer
+    if($CanvasOffsetX -or $CanvasOffsetY){
+        $prior=[HybridTest]::SetThreadDpiAwarenessContext(-4)
+        try{
+            foreach($step in 1,2){
+                if(![HybridTest]::SetWindowPos($apps[1].MainWindowHandle,0,(340+$CanvasOffsetX),(100+$CanvasOffsetY),400,300,0x14)){throw 'Secondary placement failed'}
+                Start-Sleep -Milliseconds 350
+            }
+        }finally{[void][HybridTest]::SetThreadDpiAwarenessContext($prior)}
+    }
+    Test-Capture 'passive' (620+$CanvasOffsetX) 200 100 TestCanvas pointer (220+$CanvasOffsetY)
     Test-Capture 'oversize' 200 455 330 TestDraft agreement
-    Test-Capture 'full' 620 $w $h TestDraft screen
+    Test-Capture 'full' (620+$CanvasOffsetX) $w $h TestDraft screen (220+$CanvasOffsetY)
     $null=Invoke-Library context.configure @{enabled=$true;excludedApps='TestCanvas.exe'}
-    Test-Capture 'excluded' 620 200 100 $null blocked
+    Test-Capture 'excluded' (620+$CanvasOffsetX) 200 100 $null blocked (220+$CanvasOffsetY)
     $null=Invoke-Library context.configure @{enabled=$false;excludedApps=''}
     foreach($app in $apps){$app.Kill();$app.WaitForExit()}
     Stop-TestAgent

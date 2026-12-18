@@ -168,6 +168,12 @@ impl State {
 fn foreground(exclusions: &[String]) -> Sample {
     // SAFETY: resolve the top-level window from a physical point, never retain the point.
     unsafe {
+        // Keep window bounds and the point hit-test in the same physical coordinate space.
+        use windows_sys::Win32::UI::HiDpi::*;
+        let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if previous.is_null() {
+            return Sample::Block;
+        }
         let hwnd = GetForegroundWindow();
         let mut sample = inspect(hwnd, exclusions);
         if let Sample::Active(ref mut active) = sample {
@@ -187,6 +193,7 @@ fn foreground(exclusions: &[String]) -> Sample {
                 };
             }
         }
+        SetThreadDpiAwarenessContext(previous);
         sample
     }
 }
@@ -203,15 +210,7 @@ fn inspect(hwnd: windows_sys::Win32::Foundation::HWND, exclusions: &[String]) ->
         if GetWindowThreadProcessId(hwnd, &mut pid) == 0 {
             return Sample::Block;
         }
-        // Match PNG pixels even on scaled displays. Restore the watcher's DPI context.
-        use windows_sys::Win32::UI::HiDpi::*;
-        let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        if previous.is_null() {
-            return Sample::Block;
-        }
-        let ok = GetWindowRect(hwnd, &mut rect);
-        SetThreadDpiAwarenessContext(previous);
-        if ok == 0 {
+        if GetWindowRect(hwnd, &mut rect) == 0 {
             return Sample::Block;
         }
         if pid == GetCurrentProcessId() {
