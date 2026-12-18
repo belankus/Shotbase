@@ -1,3 +1,3 @@
 <Solution><Configurations><Platform Name="x64" /></Configurations>
-  <Project Path="Shotbase.csproj" />
+  <Project Path="Shotbase.csproj"><Platform Project="x64" /></Project>
 </Solution>

@@ -1,4 +1,4 @@
-# Shotbase
+# <img src="assets/shotbase.svg" width="40" alt=""> Shotbase
 
 Windows 11 screenshot organizer. M0 is a local prototype: a Rust process scans one inbox, indexes PNG and JPEG files in SQLite and generates previews. A C# WinUI 3 window requests the list over a local named pipe.
 

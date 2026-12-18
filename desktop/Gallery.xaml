@@ -7,7 +7,7 @@
   </Grid.KeyboardAccelerators>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <StackPanel Orientation="Horizontal" Spacing="10">
-   <Border CornerRadius="8" Background="#505CE5" Width="34" Height="34"><FontIcon Foreground="White" Glyph="&#xE722;"/></Border>
+   <Image Source="ms-appx:///Assets/shotbase.png" Width="34" Height="34" AutomationProperties.AccessibilityView="Raw"/>
    <TextBlock Text="Shotbase" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
   </StackPanel>
   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">

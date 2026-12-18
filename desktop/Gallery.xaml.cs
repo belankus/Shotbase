@@ -14,6 +14,7 @@ public sealed partial class Gallery : Window
     public Gallery()
     {
         InitializeComponent();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(980,720));
         Root.Loaded += Refresh;
 #if DEBUG

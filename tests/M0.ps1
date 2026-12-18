@@ -1,4 +1,5 @@
 # Run from PowerShell 7 after building Debug x64.
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName System.Drawing
@@ -25,7 +26,7 @@ public static class TestWindow {
  }
 }
 '@
-$exe=(Get-Item "$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64\Shotbase.exe").FullName
+$exe=(Get-Item "$BuildFolder\Shotbase.exe").FullName
 $env:SHOTBASE_HOME=Join-Path "$PSScriptRoot\.runs" ([guid]::NewGuid().ToString())
 $inbox=New-Item -ItemType Directory "$env:SHOTBASE_HOME\Inbox" -Force
 $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($env:SHOTBASE_HOME))).Substring(0,16)
