@@ -31,7 +31,12 @@ public sealed partial class Gallery
 
     void OpenShot(object sender,ItemClickEventArgs e)
     {
-        if(e.ClickedItem is not Shot shot || Viewer.Visibility==Visibility.Visible) return;
+        if(e.ClickedItem is Shot shot)OpenPreview(shot);
+    }
+
+    void OpenPreview(Shot shot)
+    {
+        if(Viewer.Visibility==Visibility.Visible || !ordered.Contains(shot))return;
         origin=shot.Entry.Id;
         offset=Scroller(Shots)?.VerticalOffset??0;
         Viewer.Visibility=Visibility.Visible;
@@ -146,6 +151,14 @@ public sealed partial class Gallery
         else Display(cursor+(sender.Key==VirtualKey.Left?-1:1));
     }
 
+    static void CopyToClipboard(StorageFile file)
+    {
+        var package=new DataPackage();
+        package.SetBitmap(RandomAccessStreamReference.CreateFromFile(file));
+        Clipboard.SetContent(package);
+        Clipboard.Flush();
+    }
+
     async void CopyClick(object sender,RoutedEventArgs e)
     {
         int token=revision;
@@ -153,10 +166,7 @@ public sealed partial class Gallery
         {
             var file=await StorageFile.GetFileFromPathAsync(ordered[cursor].Location);
             if(token!=revision)return;
-            var package=new DataPackage();
-            package.SetBitmap(RandomAccessStreamReference.CreateFromFile(file));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            CopyToClipboard(file);
             CopyButton.Content="Copied";
             await System.Threading.Tasks.Task.Delay(1200);
         }

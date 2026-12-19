@@ -23,6 +23,7 @@ public sealed partial class Gallery
 
     void InitializeOrganizer()
     {
+        InitializeGalleryTools();
         Root.SizeChanged+=(_,_)=>{
             bool inline=Root.ActualWidth>=740;
             if(wide==inline)return;
@@ -53,6 +54,7 @@ public sealed partial class Gallery
         if(resetting || Shots==null)return;
         LeaveSettings(false);
         selectedApp=AppFilter.SelectedIndex>0?(string)AppFilter.SelectedItem:null;
+        HighlightApp();
         Refilter();
     }
 
@@ -106,6 +108,7 @@ public sealed partial class Gallery
             selectedApp=AppFilter.SelectedIndex>0?(string)AppFilter.SelectedItem:null;
             resetting=false;
         }
+        RankApps(data.Items);
         var incoming=data.Collections??Array.Empty<Album>();
         if(albums.Length!=incoming.Length || albums.Zip(incoming).Any(pair=>
             pair.First.Id!=pair.Second.Id || pair.First.Name!=pair.Second.Name ||
@@ -122,11 +125,13 @@ public sealed partial class Gallery
         var selected=albums.FirstOrDefault(a=>a.Id==filter);
         LibraryTitle.Text=selected?.Name??(filter==Stars?"Favorites":"All screenshots");
         ToolTipService.SetToolTip(LibraryTitle,LibraryTitle.Text);
-        var accent=(Style)Application.Current.Resources["AccentButtonStyle"];
-        SettingsButton.Style=InSettings?accent:null;
+        var accent=(Style)Root.Resources["ActiveNav"];
+        var normal=(Style)Root.Resources["NavButton"];
+        RenderApps();
+        SettingsButton.Style=InSettings?accent:normal;
         AutomationProperties.SetItemStatus(SettingsButton,InSettings?"Current page":"");
-        AllButton.Style=!InSettings && filter==All?accent:null;
-        FavoritesButton.Style=!InSettings && filter==Stars?accent:null;
+        AllButton.Style=!InSettings && filter==All?accent:normal;
+        FavoritesButton.Style=!InSettings && filter==Stars?accent:normal;
         DeleteAlbum.Visibility=selected==null?Visibility.Collapsed:Visibility.Visible;
         AlbumLinks.Children.Clear();
         foreach(var album in albums)
@@ -134,7 +139,7 @@ public sealed partial class Gallery
             var link=new Button {
                 HorizontalAlignment=HorizontalAlignment.Stretch,
                 HorizontalContentAlignment=HorizontalAlignment.Left,
-                Style=!InSettings && album.Id==filter?accent:null,
+                Style=!InSettings && album.Id==filter?accent:normal,
                 Content=new TextBlock { Text=album.Name,TextTrimming=TextTrimming.CharacterEllipsis }
             };
             AutomationProperties.SetName(link,album.Name);

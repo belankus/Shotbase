@@ -34,6 +34,10 @@ The agent stores library.db and cache beside the inbox. Upgrading saves a schema
 
 Press **Ctrl+F** in the gallery to search filenames and app labels. Every word must occur in either field, in any order and without regard to case. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
 
+The **Apps** sidebar ranks the five most frequent identified sources across the library. Select **Show all** to expand the list. **Applications** beside the search field includes Unknown. Both controls set the same filter. Click the **Apps** or **Collections** heading to collapse that section. App icons come from locally registered programs when available, with initials as a fallback.
+
+Use the gallery slider to adjust thumbnail size. Shotbase remembers it in the current profile. Each tile shows the app and local time. Hover or focus a tile to see its filename and quick actions. Choose the star to toggle a favorite, **Copy** to copy the original image, or **More** for preview and folder actions. Press **F10** on a focused tile to open that menu.
+
 Open a screenshot and use **Add favorite** or select any number of collections in the inspector. On a narrow window, select **Details** first. Creating a collection from the inspector adds the current screenshot to it. Creating one from the sidebar starts it empty. Select a collection in the sidebar to delete it. Deleting a collection leaves other memberships, favorites and original files intact. Removing a folder or excluding a subfolder removes the associated index entries and their organization metadata.
 
 ## Application context (experimental)
@@ -85,7 +89,7 @@ Open **Settings** at the bottom of the sidebar, from the tray, or with Alt+S. Ba
 
 By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. The tray icon follows the system taskbar theme.
 
-**Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
+Click the monitoring indicator above **Settings** to pause or resume. The tray command **Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
 
 ## Verification
 
@@ -102,6 +106,7 @@ pwsh -NoProfile -File tests/M14.ps1
 pwsh -NoProfile -File tests/M2.ps1
 pwsh -NoProfile -File tests/M3.ps1
 pwsh -NoProfile -File tests/M31.ps1
+pwsh -NoProfile -File tests/M32.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```
@@ -117,6 +122,8 @@ Run on an interactive Windows desktop and leave focus on the test windows. The s
 The M1.1 suite also opens a temporary inbox in Explorer, checks tray commands and process lifetimes, and removes only its own test icon before simulating the TaskbarCreated broadcast. It does not restart Explorer.
 
 M12 creates a temporary drive mapping with SUBST pointed at test data and removes the mapping after the test. Picker exercises the Windows folder picker and both outcomes of the removal dialog.
+
+M32 checks app ranking, filters, sidebar sections, pause/resume, zoom persistence and quick actions. Pass `-TestClipboard` to also replace the Windows clipboard with a fixture image and verify its dimensions.
 
 M13 checks grouping across midnight and UTC offsets using a debug-only clock, then verifies the compact inspector, thumbnail virtualization and scroll/focus restoration. It does not change Windows date or time settings.
 

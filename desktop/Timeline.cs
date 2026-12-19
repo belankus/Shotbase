@@ -15,6 +15,9 @@ public sealed class Shot
     internal Entry Entry { get; }
     internal DateTimeOffset Local { get; }
     public string Name => Entry.Name;
+    public string SourceName => Entry.App??"Unknown";
+    public string FavoriteAction => Entry.Favorite?"Unfavorite":"Favorite";
+    public string StarIcon => Entry.Favorite?"\uE735":"\uE734";
     public string Location => Entry.Path;
     public Visibility Star => Entry.Favorite ? Visibility.Visible : Visibility.Collapsed;
     public string Clock => Entry.FileTimeUtc > 0 ? Local.ToString("HH:mm") : "—";
@@ -116,10 +119,10 @@ public sealed partial class Gallery
     {
         if (Shots.ItemsPanelRoot is not ItemsWrapGrid panel || Shots.ActualWidth<1) return;
         var width=Math.Max(1,Shots.ActualWidth-12);
-        int columns=Math.Max(1,(int)(width/218));
+        int columns=Math.Max(1,(int)(width/Zoom.Value));
         panel.MaximumRowsOrColumns=columns;
         panel.ItemWidth=Math.Floor(width/columns);
-        panel.ItemHeight=Math.Round((panel.ItemWidth-12)*9/16)+44;
+        panel.ItemHeight=Math.Round((panel.ItemWidth-12)*9/16)+46;
     }
 
     // Only realized grid containers request bitmaps. A recycled tile gets a new source.

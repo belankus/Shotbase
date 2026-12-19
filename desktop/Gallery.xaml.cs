@@ -64,6 +64,13 @@ public sealed partial class Gallery : Window
         catch { Status.Text="Could not open inbox."; }
     }
 
+    void ReloadState(string label)
+    {
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Reload,label);
+        Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(Reload,label);
+        Reload.Content=label=="Refresh"?new Microsoft.UI.Xaml.Controls.FontIcon {Glyph="\uE72C",FontSize=16}:label;
+    }
+
     void RefreshKey(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender,
         Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -91,7 +98,7 @@ public sealed partial class Gallery : Window
 #if BENCHMARK
             BeginBenchmark();
 #endif
-            Reload.Content=data.Offline.Length==0?"Refresh":"Retry";
+            ReloadState(data.Offline.Length==0?"Refresh":"Retry");
             WatchAgent(pid);
         }
         catch(LibraryException ex)
@@ -102,7 +109,7 @@ public sealed partial class Gallery : Window
         catch(Exception ex)
         {
             ReportError("Gallery unavailable. Reconnect to retry. "+ex.Message);
-            Reload.Content="Reconnect";
+            ReloadState("Reconnect");
         }
         finally {
             Progress.Visibility=Visibility.Collapsed;
@@ -123,7 +130,7 @@ public sealed partial class Gallery : Window
         {
             if (source!=agent || !Reload.IsEnabled) return;
             ReportError("Agent disconnected. Reconnect to resume.");
-            Reload.Content="Reconnect";
+            ReloadState("Reconnect");
         });
         agent.EnableRaisingEvents=true;
     }
