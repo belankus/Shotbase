@@ -2,9 +2,19 @@
 
 Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
 
+## v0.1.0 preview 1
+
+Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. Both packages are unsigned and include .NET and the Windows App SDK. Quit Shotbase from the tray before installing, switching builds or uninstalling. Keep your original screenshots outside the program directory.
+
+The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates a Start Menu shortcut. Uninstall from Windows Settings → Apps. The index, cache, backups and originals under %LOCALAPPDATA%/Shotbase remain. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
+
+**Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
+
 ## Build and run
 
 Tested on Windows 11 x64 with Visual Studio Community 2026, MSVC 14.52, Windows SDK 10.0.26100.0, Rust and Cargo 1.100.1 (stable MSVC), .NET SDK 11.0.101 and Windows App SDK 1.8.260921001. Install the C++ desktop and WinUI C# tools. The first build needs Cargo and NuGet access.
+
+Use a short checkout path such as `C:\src\Shotbase`. Deep paths may prevent WinUI from copying generated MsixContent dependencies.
 
 From the repository root in PowerShell 7:
 
@@ -88,6 +98,7 @@ pwsh -NoProfile -File tests/Picker.ps1
 pwsh -NoProfile -File tests/M13.ps1
 pwsh -NoProfile -File tests/M14.ps1
 pwsh -NoProfile -File tests/M2.ps1
+pwsh -NoProfile -File tests/M3.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```
@@ -107,6 +118,28 @@ M12 creates a temporary drive mapping with SUBST pointed at test data and remove
 M13 checks grouping across midnight and UTC offsets using a debug-only clock, then verifies the compact inspector, thumbnail virtualization and scroll/focus restoration. It does not change Windows date or time settings.
 
 M14 exercises multi-word search, filters, preview actions, persistence across restarts and two pages of equal timestamps. It compares SHA-256 hashes of the source files before and after organization.
+
+## Packaging and benchmarks
+
+Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Only distribute artifacts/release. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
+
+For T07, build the seed example and instrumented Release gallery. Use a fresh local NTFS directory. The 100,000-entry test creates 200,000 file links. Do not point these commands at a personal library.
+
+```powershell
+cargo build --release --locked --manifest-path engine/Cargo.toml
+cargo build --example seed --locked --manifest-path engine/Cargo.toml
+dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o artifacts/bench -p:ShotbaseBenchmark=true
+$root=(New-Item -ItemType Directory "tests/.runs/perf-$([guid]::NewGuid())" -Force).FullName
+foreach($n in 1000,10000,100000){ & engine/target/debug/examples/seed.exe "$root/$n" $n }
+pwsh -NoProfile -File tests/Benchmark.ps1 -Root $root
+pwsh -NoProfile -File tests/Idle.ps1 -Fixture "$root/10000" -BuildFolder artifacts/bench
+```
+
+Cold starts launch both processes against an existing index. Warm starts reopen the gallery with a live agent. Disk caches are not flushed. Search measures the rendering callback for the first matching realized tile, excluding async image decoding. The 30 exact-name queries are synthetic. Idle measures the agent alone for five minutes, with app context off. Private working set requires a recent Windows 11 build.
+
+## License
+
+MIT © 2026 Shotbase contributors. See [LICENSE](LICENSE), [contribution guidance](CONTRIBUTING.md) and [security reporting](SECURITY.md). Bundled dependencies retain their own licenses.
 
 ## Prototype limits
 

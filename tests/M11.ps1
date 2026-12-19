@@ -52,7 +52,7 @@ function Send-Tray($msg,$w,$l){
 function Invoke-Tray($id){Send-Tray 273 $id 0}
 function Find-Tray{
  $script:agent=Get-TestAgent
- $script:key=($agent.CommandLine -split ' ')[-1]
+ $script:key=($agent.CommandLine.Replace(' --tray','') -split ' ')[-1]
  $script:tray=[TrayTest]::FindWindow('Shotbase.Tray',$key)
  if(!$key.EndsWith($hash) -or $tray -eq [IntPtr]::Zero){throw 'Missing test tray'}
 }

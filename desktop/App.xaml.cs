@@ -12,6 +12,12 @@ public partial class App : Application
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")>=0)
+        {
+            Agent.StartTray();
+            Exit();
+            return;
+        }
         // The activation event also claims the single UI slot for this profile.
         var open = new EventWaitHandle(false, EventResetMode.AutoReset, Agent.Pipe+"-open", out bool first);
         if (!first)

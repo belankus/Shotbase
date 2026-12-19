@@ -1,0 +1,39 @@
+name: Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - name: Check Rust
+        working-directory: engine
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-targets
+          cargo build --locked
+      - name: Build and test WinUI
+        run: |
+          dotnet build desktop/Shotbase.slnx -p:Platform=x64
+          pwsh -NoProfile -File tests/M0.ps1
+          pwsh -NoProfile -File tests/M3.ps1
+      - name: Package offline artifacts
+        run: ./packaging/Build.ps1 -UpgradeFixture
+      - name: Test per-user MSI lifecycle
+        shell: powershell
+        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release/Shotbase-0.1.0-preview.1-x64.msi -Image tests/fixtures/Alpine.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shotbase-windows-x64
+          path: artifacts/release/
+          if-no-files-found: error

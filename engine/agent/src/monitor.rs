@@ -48,11 +48,18 @@ pub fn status() -> &'static str {
     }
 }
 
+// Retain only a change detector between scans, not a second library in memory.
+fn fingerprint(value: &Value) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    value.hash(&mut h);
+    h.finish()
+}
 pub(crate) struct Monitor {
     lib: Library,
     watches: HashMap<PathBuf, RecommendedWatcher>,
     retry: bool,
-    previous: Value,
+    previous: u64,
 }
 
 impl Monitor {
@@ -61,7 +68,7 @@ impl Monitor {
             lib: Library::open(home)?,
             watches: HashMap::new(),
             retry: false,
-            previous: Value::Null,
+            previous: 0,
         })
     }
     fn attach(&mut self) -> Result<()> {
@@ -127,9 +134,10 @@ impl Monitor {
                 if method == "context.configure" {
                     crate::context::configure(self.lib.preferences()?);
                 }
-                self.previous = self.lib.snapshot()?;
+                let state = self.lib.snapshot()?;
+                self.previous = fingerprint(&state);
                 tray::signal("refresh");
-                return Ok(self.previous.clone());
+                return Ok(state);
             }
             "indexing.pause" => pause(
                 params["paused"]
@@ -152,7 +160,7 @@ impl Monitor {
         if method != "shots.list" {
             tray::signal("refresh");
         }
-        self.previous = state.clone();
+        self.previous = fingerprint(&state);
         Ok(state)
     }
 }
@@ -161,7 +169,11 @@ pub fn reply(req: Value) -> Value {
     let id = &req["id"];
     let mut lock = LIBRARY.lock().unwrap();
     match lock.as_mut().unwrap().command(&req) {
-        Ok(result) => json!({"v":1,"id":id,"result":result}),
+        Ok(result) => {
+            let mut reply = json!({"v":1,"id":id});
+            reply["result"] = result;
+            reply
+        }
         Err(e) => json!({"v":1,"id":id,"error":{"code":"LIBRARY_ERROR","message":e.to_string()}}),
     }
 }
@@ -210,10 +222,11 @@ pub fn start(home: &Path) -> Result<()> {
             let m = guard.as_mut().unwrap();
             match m.update() {
                 Ok(state) => {
-                    if force || state != m.previous || m.retry {
+                    let current = fingerprint(&state);
+                    if force || current != m.previous || m.retry {
                         tray::signal("refresh");
                     }
-                    m.previous = state;
+                    m.previous = current;
                     if m.retry && retries < 3 {
                         retries += 1;
                         pending = Some(Instant::now())

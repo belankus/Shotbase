@@ -1,0 +1,28 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Shotbase" Manufacturer="Shotbase contributors" Version="$(Version)"
+           UpgradeCode="A225CE24-3DBA-4847-85FE-698A68E45171" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer Shotbase version is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+    <Icon Id="Shotbase.ico" SourceFile="assets\shotbase.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Shotbase.ico" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Shotbase"/>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="StartupFolder"/>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="Shortcut">
+        <Shortcut Id="MenuLink" Name="Shotbase" Target="[INSTALLFOLDER]Shotbase.exe" WorkingDirectory="INSTALLFOLDER" Icon="Shotbase.ico"/>
+        <RegistryValue Root="HKCU" Key="Software\Shotbase" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+        <RemoveFile Id="RemoveLoginLink" Name="Shotbase Tray.lnk" Directory="StartupFolder" On="uninstall"/>
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main">
+      <ComponentRef Id="Shortcut"/>
+      <Files Include="$(Payload)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(Payload)\**\*.pdb" />
+      </Files>
+    </Feature>
+  </Package>
+</Wix>

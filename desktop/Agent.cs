@@ -37,6 +37,14 @@ static class Agent
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int id);
 
+    internal static void StartTray()
+    {
+        Directory.CreateDirectory(Home);
+        if(FindWindow("Shotbase.Tray",Pipe)!=IntPtr.Zero)return;
+        using var agent=Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"shotbase-agent.exe"), Pipe+" --tray")
+            { WorkingDirectory=Home, CreateNoWindow=true, UseShellExecute=false });
+    }
+
     internal static async Task<(Listing Data, int Pid)> RequestAsync(string method, object parameters)
     {
         Directory.CreateDirectory(Home);

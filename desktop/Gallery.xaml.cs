@@ -17,6 +17,7 @@ public sealed partial class Gallery : Window
                 && Enum.IsDefined(theme)) Root.RequestedTheme=theme;
         }
         catch(IOException) { }
+        StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(980,720));
@@ -26,6 +27,15 @@ public sealed partial class Gallery : Window
 #if DEBUG
         ConfigureTestDisplay();
 #endif
+    }
+
+    void StartupChanged(object sender, RoutedEventArgs e)
+    {
+        try { Startup.Enabled=StartupChoice.IsChecked==true; }
+        catch(Exception ex) {
+            StartupChoice.IsChecked=false;
+            Status.Text="Could not change login startup. "+ex.Message;
+        }
     }
 
     static string ThemeFile => Path.Combine(Agent.Home,"theme.txt");
@@ -84,6 +94,9 @@ public sealed partial class Gallery : Window
             var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
             ShowFolders(data);
             SetLibrary(data);
+#if BENCHMARK
+            BeginBenchmark();
+#endif
             Reload.Content=data.Offline.Length==0?"Refresh":"Retry";
             WatchAgent(pid);
         }

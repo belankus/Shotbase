@@ -14,6 +14,9 @@ fn main() -> Result<()> {
     let name = env::args().nth(1).expect("pipe name");
     let server = pipe::create(&name)?;
     monitor::start(&home)?;
+    if env::args().nth(2).as_deref() == Some("--tray") {
+        monitor::rescan();
+    }
     std::thread::spawn(move || {
         if let Err(error) = serve(server) {
             eprintln!("{error}");
