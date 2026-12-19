@@ -2,11 +2,11 @@
 
 Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
 
-## v0.1.0 preview 1
+## v0.1.1 preview 2
 
-Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. Both packages are unsigned and include .NET and the Windows App SDK. Quit Shotbase from the tray before installing, switching builds or uninstalling. Keep your original screenshots outside the program directory.
+Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. Both packages are unsigned and include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
 
-The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates a Start Menu shortcut. Uninstall from Windows Settings → Apps. The index, cache, backups and originals under %LOCALAPPDATA%/Shotbase remain. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
+The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates a Start Menu shortcut. Select **Open Shotbase after installation** to launch immediately. Uninstall from Windows Settings → Apps or reopen the same MSI. By default, the index, cache, backups and preferences remain in %LOCALAPPDATA%/Shotbase. In the interactive uninstall dialog, opt in to clear those files only if you no longer need collections, favorites and labels. The Inbox and original screenshots stay on disk. For unattended deployment the optional properties are LAUNCHSHOTBASE=1 on install and REMOVEUSERDATA=1 on uninstall. Leave both unset for a silent install without launching and an uninstall that keeps data. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
 
 **Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
 
@@ -87,7 +87,7 @@ Click a tile or press **Enter** to preview. Use **Left** and **Right** to naviga
 
 Open **Settings** at the bottom of the sidebar, from the tray, or with Alt+S. Back or Esc returns to the same gallery page, filters and scroll position.
 
-By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. The tray icon follows the system taskbar theme.
+By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. A blue icon with a green check means **Active**. A muted gray icon with a pause badge means **Paused**.
 
 Click the monitoring indicator above **Settings** to pause or resume. The tray command **Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
 
@@ -136,7 +136,7 @@ M14 exercises multi-word search, filters, preview actions, persistence across re
 
 ## Packaging and benchmarks
 
-Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Only distribute artifacts/release. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
+Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Distribute only the contents of artifacts/release-0.1.1-preview.2 after verification. The embedded setup helper builds with the Windows .NET Framework 4.x compiler. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
 
 For T07, build the seed example and instrumented Release gallery. Use a fresh local NTFS directory. The 100,000-entry test creates 200,000 file links. Do not point these commands at a personal library.
 

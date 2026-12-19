@@ -1,6 +1,6 @@
 # Windows PowerShell x64. Requires explicit administrator approval.
 #Requires -RunAsAdministrator
-param([switch]$Offline)
+param([switch]$Offline,[switch]$UseFixture,[switch]$Interactive)
 $ErrorActionPreference='Stop'
 $name='ShotTest'+[guid]::NewGuid().ToString('N').Substring(0,10)
 $stage=Join-Path $env:ProgramData $name
@@ -9,7 +9,13 @@ $sid=$null
 $rule=$null
 try{
     New-Item $stage -ItemType Directory|Out-Null
-    Copy-Item "$PSScriptRoot\Install.ps1","$PSScriptRoot\fixtures\Alpine.png","$PSScriptRoot\..\artifacts\UpgradeFixture.msi","$PSScriptRoot\..\artifacts\release\Shotbase-0.1.0-preview.1-x64.msi" -Destination $stage
+    Copy-Item "$PSScriptRoot\Install.ps1","$PSScriptRoot\fixtures\Alpine.png" -Destination $stage
+    $baseline=if($UseFixture){"$PSScriptRoot\..\artifacts\UpgradeFixture.msi"}else{"$PSScriptRoot\..\artifacts\release\Shotbase-0.1.0-preview.1-x64.msi"}
+    if(!$UseFixture -and (Get-FileHash $baseline).Hash -ne 'd1147d5e1b85dd336effc6e69cd3d5933224f80a5645440ae1e5a314ab5b4f61'){throw 'Wrong M3 baseline'}
+    Copy-Item $baseline "$stage\Baseline.msi"
+    Copy-Item "$PSScriptRoot\..\artifacts\release-0.1.1-preview.2\Shotbase-0.1.1-preview.2-x64.msi" "$stage\Package.msi"
+    $extra=if($UseFixture){''}else{'-FullLifecycle'}
+    if($Interactive){$extra+=' -Interactive'}
     $password=ConvertTo-SecureString ('Aa1!'+[guid]::NewGuid().ToString('N')) -AsPlainText -Force
     $user=New-LocalUser -Name $name -Password $password -AccountExpires (Get-Date).AddHours(1) -Description 'Temporary Shotbase offline installer test'
     $sid=$user.SID.Value
@@ -18,7 +24,7 @@ try{
     $credential=New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\$name",$password)
     $params=@{
         FilePath="$PSHOME\powershell.exe"
-        ArgumentList=('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{0}\Install.ps1" -Baseline "{0}\UpgradeFixture.msi" -Package "{0}\Shotbase-0.1.0-preview.1-x64.msi" -Image "{0}\Alpine.png"' -f $stage)
+        ArgumentList=('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{0}\Install.ps1" -Baseline "{0}\Baseline.msi" -Package "{0}\Package.msi" -Image "{0}\Alpine.png" {1}' -f $stage,$extra)
         Credential=$credential;LoadUserProfile=$true;WorkingDirectory=$stage;WindowStyle='Hidden'
         RedirectStandardOutput="$stage\out.txt";RedirectStandardError="$stage\err.txt";PassThru=$true;Wait=$true
     }
@@ -57,7 +63,7 @@ try{
         "Removed $name and temporary profile" | Out-File $log -Append
     }
     if((Test-Path $stage) -and (Resolve-Path -LiteralPath $stage).Path -eq (Join-Path $env:ProgramData $name)){
-        foreach($file in 'Alpine.png','Install.ps1','UpgradeFixture.msi','Shotbase-0.1.0-preview.1-x64.msi','out.txt','err.txt'){
+        foreach($file in 'Alpine.png','Install.ps1','Baseline.msi','Package.msi','out.txt','err.txt'){
             $path=Join-Path $stage $file
             if(Test-Path -LiteralPath $path -PathType Leaf){Remove-Item -LiteralPath $path}
         }

@@ -70,7 +70,7 @@ try{
  $null=Invoke-Library exclusions.remove @{path=$nested.FullName}
  Assert-Gallery '2 screenshots'
  Invoke-Tray 6
- Wait-Check 'Tray pause propagated to UI' { Test-GalleryText 'Resume' }
+ Wait-Check 'Tray pause propagated to UI' { (Test-GalleryText 'Resume') -and (Test-GalleryText 'Paused') }
  $null=Invoke-Library exclusions.add @{path=$nested.FullName}
  Assert-Gallery '1 screenshot'
  $null=Invoke-Library exclusions.remove @{path=$nested.FullName}
@@ -109,15 +109,22 @@ try{
  if(@(Get-ChildItem $folder).Count -ne 2){throw 'Original removed'}
  Disconnect-FixtureDrive
  Assert-Gallery '4 screenshots'
+ # Remove only this fixture's icon. A change via IPC must re-register it immediately.
+ if(![TrayTest]::Icon($tray,2)){throw 'Failed to remove fixture tray icon'}
  Invoke-Button 'Pause'
  Wait-Check 'UI pause persisted' { (Invoke-Library).paused }
+ Wait-Check 'Gallery pause refreshed Shell icon' { [TrayTest]::Icon($tray,1) }
+ Send-Tray 32769 1 517
+ try {
+  Wait-Check 'Tray reports Paused' { [TrayTest]::Menu($agent.ProcessId) -like 'Paused||*Resume Monitoring*' }
+ } finally { Send-Tray 31 0 0 }
  Invoke-Tray 5
  Wait-Check 'Quit while paused' { $ui.HasExited -and !(Get-TestAgent) }
  Start-Gallery '4 screenshots'
  Find-Tray
- Wait-Check 'Pause survives agent restart' { Test-GalleryText 'Resume' }
+ Wait-Check 'Pause survives agent restart' { (Test-GalleryText 'Resume') -and (Test-GalleryText 'Paused') }
  Invoke-Tray 6
- Wait-Check 'Tray resume' { Test-GalleryText 'Pause' }
+ Wait-Check 'Tray resume' { (Test-GalleryText 'Pause') -and (Test-GalleryText 'Active') }
  Invoke-Tray 5
  Wait-Check 'Clean exit' { $ui.HasExited -and !(Get-TestAgent) }
 }finally{

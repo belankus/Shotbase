@@ -43,12 +43,12 @@ public sealed partial class Gallery
     void ShowFolders(Listing listing)
     {
         paused=listing.Paused;
-        Monitoring.Text=paused?"Monitoring paused":"Monitoring active";
+        Monitoring.Text=paused?"Paused":"Active";
         var action=paused?"Resume":"Pause";
         PauseButton.IsEnabled=true;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PauseButton,action);
         ToolTipService.SetToolTip(PauseButton,action+" monitoring");
-        MonitorDot.Fill=new Microsoft.UI.Xaml.Media.SolidColorBrush(paused?Microsoft.UI.Colors.DarkOrange:Microsoft.UI.Colors.MediumSeaGreen);
+        MonitorDot.Fill=new Microsoft.UI.Xaml.Media.SolidColorBrush(paused?Microsoft.UI.Colors.SlateGray:Microsoft.UI.Colors.MediumSeaGreen);
         Offline.Visibility=listing.Offline.Length==0?Visibility.Collapsed:Visibility.Visible;
         Offline.Text="Folder unavailable · "+string.Join(", ", listing.Offline);
         Populate(Folders,listing.Roots,false);

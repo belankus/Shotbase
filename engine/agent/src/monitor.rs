@@ -25,7 +25,9 @@ pub fn paused() -> bool {
     PAUSED.load(SeqCst)
 }
 pub fn pause(value: bool) {
-    PAUSED.store(value, SeqCst);
+    if PAUSED.swap(value, SeqCst) != value {
+        tray::monitoring_changed();
+    }
     if value {
         crate::context::clear();
     }
@@ -36,7 +38,7 @@ pub fn rescan() {
 }
 pub fn status() -> &'static str {
     if paused() {
-        "Monitoring paused"
+        "Paused"
     } else if SCANNING.load(SeqCst) {
         "Scanning…"
     } else if ERROR.load(SeqCst) {
@@ -44,7 +46,7 @@ pub fn status() -> &'static str {
     } else if OFFLINE.load(SeqCst) {
         "Folder unavailable"
     } else {
-        "Monitoring active"
+        "Active"
     }
 }
 

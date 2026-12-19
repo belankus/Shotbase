@@ -72,7 +72,7 @@ try {
  Send-Tray 32769 1 517 # WM_RBUTTONUP
  try {
   Wait-Check 'Context menu and monitoring status' {
-   [TrayTest]::Menu($agent.ProcessId) -eq 'Monitoring active||Open Shotbase|Open Screenshot Folder|Pause Monitoring|Rescan Library||Settings|Quit Shotbase'
+   [TrayTest]::Menu($agent.ProcessId) -eq 'Active||Open Shotbase|Open Screenshot Folder|Pause Monitoring|Rescan Library||Settings|Quit Shotbase'
   }
  } finally { Send-Tray 31 0 0 } # WM_CANCELMODE
  $other=Start-Process $exe -PassThru

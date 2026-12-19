@@ -1,5 +1,5 @@
 # Run with Windows PowerShell in a disposable Windows profile.
-param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Image)
+param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Image,[switch]$FullLifecycle,[switch]$Interactive)
 $ErrorActionPreference='Stop'
 $Baseline=(Resolve-Path $Baseline).Path
 $Package=(Resolve-Path $Package).Path
@@ -14,15 +14,107 @@ New-Item $work -ItemType Directory|Out-Null
 foreach($path in $root,$menu,$login,'HKCU:\Software\Shotbase'){
     if(Test-Path $path){throw "Refusing to replace existing Shotbase installation: $path"}
 }
-$env:SHOTBASE_HOME="$work\profile"
-$inbox=New-Item "$env:SHOTBASE_HOME\Inbox" -ItemType Directory -Force
+$data=Join-Path $env:LOCALAPPDATA 'Shotbase'
+if($FullLifecycle){
+    if($env:USERNAME -notmatch '^ShotTest[0-9a-f]{10}$' -or (Test-Path $data)){throw "Full lifecycle requires a clean temporary account"}
+    $env:SHOTBASE_HOME=$null
+}else{
+    $data="$work\profile"
+    $env:SHOTBASE_HOME=$data
+}
+$inbox=New-Item "$data\Inbox" -ItemType Directory -Force
 Copy-Item $Image "$inbox\original.png"
 $before=(Get-FileHash "$inbox\original.png").Hash
-function Invoke-Msi($operation,$file,$log){
-    $argsLine="$operation `"$file`" /qn /norestart /L*v `"$work\$log.log`""
-    $msi=Start-Process "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $argsLine -PassThru -WindowStyle Hidden -Wait
+if($Interactive){
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+public class InstallerWindow {
+ public delegate bool Callback(IntPtr h, IntPtr p);
+ [DllImport("user32.dll")] static extern bool EnumWindows(Callback fn,IntPtr data);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,Callback fn,IntPtr data);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int size);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h,int msg,int count,StringBuilder text);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,int msg,int w,int l);
+ public static int State(IntPtr h){return (int)SendMessage(h,240,0,null);}
+ public static Dictionary<IntPtr,string> Read(uint id){
+   var result=new Dictionary<IntPtr,string>();
+   Callback child=(h,unused)=>{
+     uint pid; GetWindowThreadProcessId(h,out pid);
+     if(pid!=id || !IsWindowVisible(h))return true;
+     var text=new StringBuilder(512);
+     var cls=new StringBuilder(128);
+     GetClassName(h,cls,128);
+     SendMessage(h,13,512,text);
+     result[h]=cls.ToString()+":"+text.ToString().Replace("&","");
+     return true;
+   };
+   EnumWindows((h,unused)=>{
+     uint pid;GetWindowThreadProcessId(h,out pid);
+     if(pid==id && IsWindowVisible(h)){child(h,unused);EnumChildWindows(h,child,IntPtr.Zero);}
+     return true;
+   },IntPtr.Zero);
+   return result;
+ }
+}
+'@
+}
+function Invoke-SetupDialog($msi,$log){
+    $action=if($log -eq 'fresh'){'Install'}elseif($log -eq 'purge'){'Uninstall'}else{'Cancel'}
+    for($attempt=0;$attempt -lt 60;$attempt++){
+        Start-Sleep -Milliseconds 250
+        if($msi.HasExited){throw "Installer exited before $action"}
+        $nodes=[InstallerWindow]::Read($msi.Id)
+        if(!$nodes.Count){continue}
+        $controls=$nodes.GetEnumerator()
+        $button=$controls | Where-Object {$_.Value -eq "Button:$action"}|Select-Object -First 1
+        $box=$nodes.GetEnumerator()|Where-Object {$_.Value -like 'Button:Open Shotbase*' -or $_.Value -like 'Button:Also delete*'}|Select-Object -First 1
+        if(!$button -or !$box){continue}
+        if([InstallerWindow]::State($box.Key) -ne 0){throw 'Checkbox enabled by default'}
+        if($action -ne 'Cancel'){
+            [void][InstallerWindow]::PostMessage($box.Key,245,0,0)
+            Start-Sleep -Milliseconds 350
+            if([InstallerWindow]::State($box.Key) -ne 1){throw "Failed to toggle $action option"}
+        }
+        [void][InstallerWindow]::PostMessage($button.Key,245,0,0)
+        "PASS interactive $action, option off by default"
+        return
+    }
+    throw "Missing $action dialog for test MSI: $($nodes.Values -join ', ')"
+}
+function Invoke-Msi($operation,$file,$log,$options=''){
+    $argsLine="$operation `"$file`" $options /qn /norestart /L*v `"$work\$log.log`""
+    if($Interactive -and $FullLifecycle -and $log -in 'fresh','purge','cancel'){
+        # Reopen the product MSI for maintenance. /x uses Windows' basic Yes/No prompt.
+        if($log -eq 'purge'){$operation='/i'}
+        $argsLine="$operation `"$file`" /norestart /L*v `"$work\$log.log`""
+        $msi=Start-Process "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $argsLine -PassThru
+        try {Invoke-SetupDialog $msi $log} catch{
+            if(!$msi.HasExited){
+                [void]$msi.CloseMainWindow()
+                if(!$msi.WaitForExit(5000)){$msi.Kill()}
+            }
+            throw
+        }
+    }else{
+        $msi=Start-Process "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $argsLine -PassThru -WindowStyle Hidden
+    }
+    if(!$msi.WaitForExit(180000)){throw "$log timeout"}
+    if($log -eq 'cancel'){
+        if($msi.ExitCode -ne 1602 -or (Test-Path $root)){throw "Cancel failed $($msi.ExitCode)"}
+        'PASS MSI cancel without installation'
+        return
+    }
+    if($log -eq "downgrade"){
+        if($msi.ExitCode -eq 0 -or !(Select-String -Path "$work\$log.log" -SimpleMatch "A newer Shotbase version is installed.")){throw "Downgrade not blocked by version check"}
+        "PASS downgrade rejected";return
+    }
     if($msi.ExitCode -ne 0){
-        $details=Select-String -Path "$work\$log.log" -Pattern 'Error [0-9]+|Return value 3|MainEngineThread'|Select-Object -Last 6
+        $details=Select-String -Path "$work\$log.log" -Pattern 'Error [0-9]+|Return value 3|MainEngineThread|CustomAction .*returned actual'|Select-Object -Last 10 | ForEach-Object {$_.Line}
         throw "$log failed $($msi.ExitCode) $details"
     }
 }
@@ -43,13 +135,39 @@ public class Legacy {
  }
 }
 '@
+function Get-InstalledProcess($name){
+    Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq "$root\$name.exe"}
+}
+function Wait-Condition($message,[scriptblock]$probe){
+    for($n=0;$n -lt 80;$n++){
+        if((& $probe)){"PASS $message";return}
+        Start-Sleep -Milliseconds 250
+    }
+    throw "Timeout: $message"
+}
+function Assert-Uninstalled{
+    if((Test-Path "$root\Shotbase.exe") -or (Test-Path "$root\shotbase-agent.exe") -or (Test-Path $menu) -or (Test-Path $login)){throw 'Uninstall left executable or shortcuts'}
+    if((Get-InstalledProcess Shotbase) -or (Get-InstalledProcess shotbase-agent)){throw 'Still running'}
+    if((Get-FileHash "$inbox\original.png").Hash -ne $before){throw 'Original changed'}
+}
 $installed=$null
 try{
+    if($Interactive -and $FullLifecycle){Invoke-Msi /i $Package cancel}
     Invoke-Msi /i $Baseline baseline
     $installed=$Baseline
     if(!(Test-Path "$root\Shotbase.exe")){throw "Missing baseline: $root"}
-    [Legacy]::Seed("$env:SHOTBASE_HOME\library.db")
+    [Legacy]::Seed("$data\library.db")
     'PASS baseline installed, v1 library seeded'
+    if($FullLifecycle){
+        $link=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
+        $link.TargetPath="$root\Shotbase.exe";$link.Arguments='--tray';$link.WorkingDirectory=$root;$link.Save()
+        'Dark'|Set-Content "$data\theme.txt" -Encoding ascii -NoNewline
+        '310'|Set-Content "$data\thumbnail-size.txt" -Encoding ascii -NoNewline
+        $old=Start-Process "$root\Shotbase.exe" -ArgumentList '--tray' -PassThru
+        Wait-Condition 'M3 tray running before upgrade' {Get-InstalledProcess shotbase-agent}
+        Wait-Condition 'Original indexed before upgrade' {Test-Path "$data\cache\42.png"}
+        $oldAgent=Get-InstalledProcess shotbase-agent
+    }
     Invoke-Msi /i $Package upgrade
     $installed=$Package
     $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($menu)
@@ -57,11 +175,19 @@ try{
     $icon=[Drawing.Icon]::ExtractAssociatedIcon($shortcut.TargetPath)
     if(!$icon -or !(Test-Path "$root\Assets\shotbase.ico")){throw 'Missing app icon'}
     $icon.Dispose()
-    if(Test-Path $login){throw 'Unrequested startup link'}
+    if($FullLifecycle){
+        if(!$oldAgent.HasExited){throw 'Old agent still running'}
+        $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
+        if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
+        if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
+        if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike '0.1.1-preview.2*'){throw 'Wrong gallery version'}
+        'PASS prior agent closed, startup and preferences retained, gallery updated'
+        Invoke-Msi /i $Baseline downgrade
+    }elseif(Test-Path $login){throw 'Unrequested startup link'}
     if(!(Test-Path "$root\coreclr.dll") -or !(Test-Path "$root\Shotbase.pri")){throw 'Missing offline runtime or resources'}
     'PASS upgrade, Start Menu target, icon and runtime'
     $key='Shotbase-InstallTest-'+[guid]::NewGuid()
-    $agent=Start-Process "$root\shotbase-agent.exe" -ArgumentList $key -PassThru -WindowStyle Hidden -WorkingDirectory $env:SHOTBASE_HOME
+    $agent=Start-Process "$root\shotbase-agent.exe" -ArgumentList $key -PassThru -WindowStyle Hidden -WorkingDirectory $data
     $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$key,[IO.Pipes.PipeDirection]::InOut)
     try{
         $pipe.Connect(20000)
@@ -69,12 +195,48 @@ try{
         $writer.WriteLine('{"v":1,"id":"install","method":"shots.list","params":{}}')
         $writer.Flush()
         $reply=([IO.StreamReader]::new($pipe)).ReadLine()|ConvertFrom-Json
-        if($reply.result.items[0].id -ne 42 -or !(Test-Path "$env:SHOTBASE_HOME\library.v1.backup.db")){throw 'Legacy ID or backup missing'}
+        if($reply.result.items[0].id -ne 42 -or !(Test-Path "$data\library.v1.backup.db")){throw 'Legacy ID or backup missing'}
         'PASS installed agent migrated v1 preserving ID'
     }finally{$pipe.Dispose();if(!$agent.HasExited){$agent.Kill();$agent.WaitForExit()}}
 }finally{
     if($installed){Invoke-Msi /x $installed uninstall}
 }
-if((Test-Path "$root\Shotbase.exe") -or (Test-Path $menu) -or (Test-Path $login)){throw 'Uninstall left executable or shortcuts'}
-if((Get-FileHash "$inbox\original.png").Hash -ne $before -or !(Test-Path "$env:SHOTBASE_HOME\library.db")){throw 'Data changed'}
+Assert-Uninstalled
+if(!(Test-Path "$data\library.db")){throw 'Data changed'}
 'PASS uninstall retained original SHA-256 and index'
+if($FullLifecycle){
+    foreach($file in 'theme.txt','thumbnail-size.txt','library.v1.backup.db','cache\42.png'){
+        if(!(Test-Path "$data\$file")){throw "Default uninstall lost $file"}
+    }
+    # Move only the dedicated test profile aside to exercise a truly fresh install.
+    if((Resolve-Path $data).Path -ne "$env:LOCALAPPDATA\Shotbase"){throw 'Unexpected data path'}
+    Move-Item -LiteralPath $data -Destination "$work\retained"
+    $installed=$null
+    try{
+        Invoke-Msi /i $Package fresh 'LAUNCHSHOTBASE=1'
+        $installed=$Package
+        Wait-Condition 'Fresh MSI launched gallery' {Get-InstalledProcess Shotbase}
+        Wait-Condition 'Fresh MSI started agent' {Get-InstalledProcess shotbase-agent}
+        if((Test-Path $login) -or !(Test-Path $menu)){throw 'Unexpected shortcuts'}
+        Wait-Condition 'Fresh library and Inbox ready' {
+            (Test-Path "$data\library.db") -and (Test-Path "$data\Inbox" -PathType Container)
+        }
+        $inbox=Get-Item "$data\Inbox"
+        Copy-Item $Image "$inbox\original.png"
+        Wait-Condition 'Fresh agent created thumbnail' {Test-Path "$data\cache\1.png"}
+        'Dark'|Set-Content "$data\theme.txt"
+        '310'|Set-Content "$data\thumbnail-size.txt"
+        '1'|Set-Content "$data\exit-on-close"
+        Copy-Item "$work\retained\library.v1.backup.db" "$data\library.v1.backup.db"
+        Copy-Item $Image "$data\keep.png"
+        'unrelated'|Set-Content "$data\cache\keep.txt"
+        Invoke-Msi /x $Package purge 'REMOVEUSERDATA=1'
+        $installed=$null
+        Assert-Uninstalled
+        foreach($file in 'theme.txt','thumbnail-size.txt','exit-on-close','library.v1.backup.db','library.db','cache\1.png'){
+            if(Test-Path "$data\$file"){throw "Opt-in cleanup left $file"}
+        }
+        if(!(Test-Path "$data\cache\keep.txt") -or (Get-FileHash "$data\keep.png").Hash -ne $before){throw 'Unrelated data changed'}
+        'PASS live uninstall closed gallery and agent, opt-in cleanup retained originals and unrelated files'
+    }finally{if($installed){Invoke-Msi /x $installed cleanup}}
+}

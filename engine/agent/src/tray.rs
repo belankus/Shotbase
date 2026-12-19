@@ -1,8 +1,16 @@
-use std::{env, io, process::Command, ptr::null_mut, sync::OnceLock};
+use std::{
+    env, io,
+    process::Command,
+    ptr::null_mut,
+    sync::{
+        OnceLock,
+        atomic::{AtomicPtr, Ordering},
+    },
+};
 use windows_sys::{
     Win32::{
         Foundation::*,
-        System::{LibraryLoader::GetModuleHandleW, Registry::*, Threading::*},
+        System::{LibraryLoader::GetModuleHandleW, Threading::*},
         UI::{Shell::*, WindowsAndMessaging::*},
     },
     w,
@@ -11,6 +19,20 @@ use windows_sys::{
 static PROFILE: OnceLock<String> = OnceLock::new();
 static TASKBAR: OnceLock<u32> = OnceLock::new();
 use crate::monitor;
+static WINDOW: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(null_mut());
+const UPDATE_ICON: u32 = WM_APP + 2;
+
+// Both the IPC worker and the tray menu can change the monitoring state.
+// Shell updates always run on the hidden window's message thread.
+pub fn monitoring_changed() {
+    let hwnd = WINDOW.load(Ordering::Acquire);
+    if !hwnd.is_null() {
+        unsafe {
+            PostMessageW(hwnd, UPDATE_ICON, 0, 0);
+        }
+    }
+}
+
 const PAUSE: usize = 6;
 const INTERRUPT: usize = 7;
 const TRAY: u32 = WM_APP + 1;
@@ -144,21 +166,10 @@ fn icon(hwnd: HWND, operation: u32) -> bool {
         if operation == NIM_DELETE {
             return Shell_NotifyIconW(operation, &data) != 0;
         }
-        let mut light = 1u32;
-        let mut len = 4;
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-            w!("SystemUsesLightTheme"),
-            RRF_RT_REG_DWORD,
-            null_mut(),
-            (&mut light as *mut u32).cast(),
-            &mut len,
-        );
-        let file = if light == 0 {
-            "tray-dark.ico"
+        let (file, label) = if monitor::paused() {
+            ("tray-paused.ico", "Shotbase · Paused")
         } else {
-            "tray-light.ico"
+            ("tray-active.ico", "Shotbase · Active")
         };
         let path = env::current_exe()
             .unwrap()
@@ -177,7 +188,7 @@ fn icon(hwnd: HWND, operation: u32) -> bool {
         }
         data.uFlags = NIF_MESSAGE | NIF_TIP | NIF_ICON;
         data.uCallbackMessage = TRAY;
-        let tip = wide("Shotbase");
+        let tip = wide(label);
         data.szTip[..tip.len()].copy_from_slice(&tip);
         let ok = Shell_NotifyIconW(operation, &data) != 0;
         DestroyIcon(data.hIcon);
@@ -204,8 +215,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> is
             _ => {}
         },
         WM_COMMAND => dispatch(hwnd, wp & 0xffff),
-        WM_SETTINGCHANGE | WM_THEMECHANGED | WM_TIMER => register(hwnd),
+        UPDATE_ICON | WM_DPICHANGED | WM_SETTINGCHANGE | WM_THEMECHANGED | WM_TIMER => {
+            register(hwnd)
+        }
         WM_DESTROY => {
+            WINDOW.store(null_mut(), Ordering::Release);
             icon(hwnd, NIM_DELETE);
             unsafe { PostQuitMessage(0) }
         }
@@ -248,6 +262,7 @@ pub fn run(name: String) -> anyhow::Result<()> {
         if hwnd.is_null() {
             return Err(io::Error::last_os_error().into());
         }
+        WINDOW.store(hwnd, Ordering::Release);
         register(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
