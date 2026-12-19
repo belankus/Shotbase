@@ -1,11 +1,11 @@
 # Visual regression on an interactive Windows desktop. Captures only this test process.
 param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",
-      [switch]$Record,[switch]$DesktopOnly)
+      [switch]$Record,[switch]$RecordCatalog,[switch]$DesktopOnly)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 $baseline=Join-Path $PSScriptRoot 'visual\M33'
 $actual=Join-Path $env:SHOTBASE_HOME 'renders'
 New-Item $actual -ItemType Directory | Out-Null
-if($Record){New-Item $baseline -ItemType Directory -Force | Out-Null}
+if($Record -or $RecordCatalog){New-Item $baseline -ItemType Directory -Force | Out-Null}
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -62,7 +62,7 @@ function Save-View($name) {
         $pixels=Get-Pixels $bmp
         $sample=for($i=0;$i -lt $pixels.Length;$i+=177){$pixels[$i]}
         if(@($sample | Sort-Object -Unique).Count -lt 25){throw "Blank capture $file"}
-        if($Record){
+        if($Record -or ($RecordCatalog -and $file -match '-(preview|settings)\.png$')){
             Copy-Item "$actual\$file" "$baseline\$file"
             "Recorded $file"
         }else{

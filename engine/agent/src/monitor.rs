@@ -124,6 +124,9 @@ impl Monitor {
         let method = req["method"].as_str().unwrap_or_default();
         let params = &req["params"];
         match method {
+            "catalog.get" | "catalog.sync" | "catalog.map" => {
+                return crate::catalog::request(self.lib.cache.parent().unwrap(), method, params);
+            }
             "shots.list" => {}
             "library.snapshot" => return self.lib.snapshot(),
             "shots.app"

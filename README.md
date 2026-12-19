@@ -40,6 +40,14 @@ Use the gallery slider to adjust thumbnail size. Shotbase remembers it in the cu
 
 Open a screenshot and use **Add favorite** or select any number of collections in the inspector. On a narrow window, select **Details** first. Creating a collection from the inspector adds the current screenshot to it. Creating one from the sidebar starts it empty. Select a collection in the sidebar to delete it. Deleting a collection leaves other memberships, favorites and original files intact. Removing a folder or excluding a subfolder removes the associated index entries and their organization metadata.
 
+## Application icons
+
+Open **Edit app** and search by name, executable or Windows App ID. Choose an app to use its icon for every screenshot with that label. You can change the label before saving. Choose **Use automatic icon** to remove the override. Automatic matching uses the App ID, executable aliases and unique names. Ambiguous matches show initials. Icons never assign a source to an Unknown screenshot.
+
+While the gallery is open, Shotbase reads Windows AppsFolder and App Paths in the background on launch and every 30 minutes. Use **Settings → Application context → Refresh app icons** to rescan and request fresh icons as needed. This works even when source estimation is off. The local catalog stores app IDs, display names, executable filenames and label overrides in catalog.db. Icons are cached on demand under icons/ at 16, 24, 32 or 48 pixels. Shotbase does not upload this inventory. Apps without a usable identifier may be absent.
+
+Removed apps disappear from the picker. Referenced apps and manual mappings retain their cached icons. The MSI's optional data cleanup also clears the catalog and generated icons. Default uninstall preserves them.
+
 ## Application context (experimental)
 
 Use **Applications** to narrow a search, collection or favorites. In the inspector, **Edit app** assigns a manual label and **Clear app** records an explicit Unknown. Both survive rescans.
@@ -108,9 +116,13 @@ pwsh -NoProfile -File tests/M3.ps1
 pwsh -NoProfile -File tests/M31.ps1
 pwsh -NoProfile -File tests/M32.ps1
 pwsh -NoProfile -File tests/M33.ps1
+pwsh -NoProfile -File tests/Catalog.ps1
+pwsh -NoProfile -File tests/M35.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```
+
+Catalog.ps1 checks deterministic matching and the MSI cleanup routine against synthetic data. M35 requires desktop Edge and a packaged app. It exercises the actual Shell catalog, PNG cache, manual mapping, restart and refresh on a separate test profile. Like other gallery tests, it leaves a local catalog under the ignored tests/.runs folder. Keep that folder private.
 
 M33 compares the Debug gallery, preview and Settings with 12 PNG references under `tests/visual/M33`. It uses a 1536 × 1024 client area in both themes and 680 × 920 fixtures at simulated 125% (light) and 200% (dark). Run on an interactive Windows desktop with the pointer away from the test window. Fixture dates and labels are fixed, and paths are anonymized for these Debug renders. The script captures only its own window. Actual renders are under the reported `tests/.runs` directory.
 

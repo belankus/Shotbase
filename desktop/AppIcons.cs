@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using Microsoft.UI.Xaml.Automation;
+using Windows.Storage.Streams;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,7 +17,80 @@ namespace Shotbase;
 
 public sealed partial class Gallery
 {
-    readonly Dictionary<string,Task<BitmapImage>> icons=new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string,Task<BitmapImage>> icons=new(AppCatalog.Compare);
+    readonly Dictionary<Grid,string> badges=new();
+    readonly DispatcherTimer catalogTimer=new(){Interval=TimeSpan.FromMinutes(30)};
+    AppCatalog catalog=new(new CatalogState([],[]));
+    InstalledApps installed=new();
+    bool catalogBusy,catalogStarted,closing;
+    readonly HashSet<string> refreshKeys=new();
+    event Action CatalogChanged;
+
+    void StartCatalog()
+    {
+        if(catalogStarted)return;
+        catalogStarted=true;
+        Closed+=(_,_)=>{closing=true;catalogTimer.Stop();};
+        catalogTimer.Tick+=(_,_)=>RefreshCatalog(false);
+        catalogTimer.Start();
+        RefreshCatalog(false);
+    }
+
+    void RefreshIcons(object sender,RoutedEventArgs e)=>RefreshCatalog(true);
+
+    async Task<CatalogState> CatalogRequest(string method,object parameters=null)
+        =>(await Task.Run(()=>Agent.RequestAsync<CatalogState>(method,parameters))).Data;
+
+    async void RefreshCatalog(bool force)
+    {
+        if(catalogBusy || closing)return;
+        catalogBusy=true;
+        RefreshIconsButton.IsEnabled=false;
+        CatalogStatus.Text="Reading installed apps…";
+        try{
+            if(catalog.Apps.Length==0){
+                var saved=await CatalogRequest("catalog.get");
+                if(saved.Apps.Length>0)ApplyCatalog(saved);
+            }
+            var clock=Stopwatch.StartNew();
+            var scan=await Task.Run(InstalledApps.Scan);
+            clock.Stop();
+            if(closing)return;
+            var keep=latest.Select(x=>x.App).Where(x=>x!=null).Distinct(AppCatalog.Compare)
+                .Select(label=>catalog.Resolve(label,out _)?.Id).Where(id=>id!=null).ToArray();
+            var state=await CatalogRequest("catalog.sync",new {apps=scan.Apps.Select(a=>new {id=a.Id,name=a.Name,exe=a.Exe}),keep});
+            if(closing)return;
+            installed=scan;
+            if(force){
+                refreshKeys.Clear();
+                foreach(var app in scan.Apps)foreach(int size in IconStore.Sizes)
+                    refreshKeys.Add(app.Id+"|"+size);
+            }
+            ApplyCatalog(state);
+            await Task.Run(()=>IconStore.Prune(state.Apps));
+            CatalogStatus.Text=$"{scan.Apps.Count} apps · Updated {DateTime.Now:t}";
+            AutomationProperties.SetHelpText(CatalogStatus,$"Scan {clock.ElapsedMilliseconds} ms");
+        }catch(Exception ex){
+            CatalogStatus.Text="Could not refresh apps. Saved icons remain available.";
+            Debug.WriteLine(ex);
+#if DEBUG
+            if(Environment.GetEnvironmentVariable("SHOTBASE_HOME")!=null)
+                AutomationProperties.SetHelpText(CatalogStatus,ex.GetType().Name+" "+ex.Message);
+#endif
+        }finally{
+            catalogBusy=false;
+            if(!closing)RefreshIconsButton.IsEnabled=true;
+        }
+    }
+
+    void ApplyCatalog(CatalogState state)
+    {
+        if(closing)return;
+        catalog=new AppCatalog(state);
+        icons.Clear();
+        foreach(var pair in badges.ToArray())SetBadge(pair.Key,pair.Value);
+        CatalogChanged?.Invoke();
+    }
 
     void BadgeLoaded(object sender,RoutedEventArgs e)
     {
@@ -23,10 +100,24 @@ public sealed partial class Gallery
     {
         if(sender.IsLoaded && e.NewValue is Shot shot)SetBadge((Grid)sender,shot.SourceName);
     }
-    async void SetBadge(Grid badge,string name)
+
+    void ForgetBadge(object sender,RoutedEventArgs e)
     {
+        var badge=(Grid)sender;
+        badges.Remove(badge);
+        badge.Tag=null;
+        badge.Unloaded-=ForgetBadge;
+    }
+
+    async void SetBadge(Grid badge,string name,CatalogApp choice=null)
+    {
+        if(choice==null){
+            if(!badges.ContainsKey(badge))badge.Unloaded+=ForgetBadge;
+            badges[badge]=name;
+        }
         badge.Children.Clear();
-        badge.Tag=name;
+        object token=new();
+        badge.Tag=token;
         var initial=name=="Unknown"?"?":System.Globalization.StringInfo.GetNextTextElement(name);
         badge.Children.Add(new Border {
             CornerRadius=new CornerRadius(4),
@@ -35,14 +126,42 @@ public sealed partial class Gallery
                 HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}
         });
         if(name=="Unknown")return;
-        if(!icons.TryGetValue(name,out var task)){
+        var app=catalog.Resolve(name,out var ambiguous);
+        if(choice!=null)app=choice;
+        else if(ambiguous)return;
+        double pixels=badge.Width*(Root.XamlRoot?.RasterizationScale??1);
+        int size=IconStore.Sizes.FirstOrDefault(n=>n>=pixels,48);
+        string key=app==null?"legacy:"+name:app.Id+"|"+size;
+        if(!icons.TryGetValue(key,out var task)){
             if(icons.Count>=256)icons.Clear();
-            icons[name]=task=LoadIcon(name);
+            icons[key]=task=app==null?LoadIcon(name):CatalogIcon(app,size,refreshKeys.Remove(key));
         }
         var icon=await task;
-        if(icon==null || (string)badge.Tag!=name)return;
+        if(closing || icon==null || !ReferenceEquals(badge.Tag,token))return;
         badge.Children.Clear();
-        badge.Children.Add(new Image {Source=icon});
+        var image=new Image {Source=icon};
+        AutomationProperties.SetName(image,"App icon: "+name);
+        badge.Children.Add(image);
+    }
+
+    async Task<BitmapImage> CatalogIcon(CatalogApp app,int size,bool force)
+    {
+        installed.Sources.TryGetValue(app.Id,out var source);
+        try{
+            var bytes=await Task.Run(()=>IconStore.Read(app,source,size,force));
+            if(bytes!=null){
+                using var stream=new InMemoryRandomAccessStream();
+                using var writer=new DataWriter(stream);
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                writer.DetachStream();
+                stream.Seek(0);
+                var image=new BitmapImage();
+                await image.SetSourceAsync(stream);
+                return image;
+            }
+        }catch(Exception ex){Debug.WriteLine(ex);}
+        return await LoadIcon(app.Name);
     }
 
     // Source labels can be entered manually. Only resolve local registered executables.
@@ -65,25 +184,13 @@ public sealed partial class Gallery
     static async Task<BitmapImage> LoadIcon(string name)
     {
         try{
-            var exe=name.ToLowerInvariant() switch{
-                "vs code" or "visual studio code"=>"Code",
-                "microsoft edge"=>"msedge",
-                "google chrome"=>"chrome",
-                "microsoft excel"=>"excel",
-                "microsoft word"=>"winword",
-                "microsoft powerpoint"=>"powerpnt",
-                "adobe photoshop"=>"photoshop",
-                "mozilla firefox"=>"firefox",
-                _=>Path.GetFileNameWithoutExtension(name)
-            };
+            var exe=AppCatalog.Executable(name);
             if(name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return null;
             var key=@"\Software\Microsoft\Windows\CurrentVersion\App Paths\"+exe+".exe";
             var path=await Task.Run(()=> (Registry.GetValue("HKEY_CURRENT_USER"+key,"",null)
                 ?? Registry.GetValue("HKEY_LOCAL_MACHINE"+key,"",null)) as string);
             path=path?.Trim('"')??LocalProgram(name);
-            if(string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path) || path.StartsWith('\\')
-                || !path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)
-                || new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)return null;
+            if(!InstalledApps.LocalExe(path))return null;
             var file=await StorageFile.GetFileFromPathAsync(path);
             using var thumbnail=await file.GetThumbnailAsync(ThumbnailMode.SingleItem,32);
             if(thumbnail==null)return null;

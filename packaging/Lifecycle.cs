@@ -103,10 +103,23 @@ static class Lifecycle
         catch(ArgumentException){return false;}
     }
 
-    static void ClearData(){
-        if(!Directory.Exists(Home))return;
-        if(!Plain(Home))throw new IOException("Unsafe profile");
-        var cache=Path.Combine(Home,"cache");
+    internal static void ClearData(string home){
+        if(!Directory.Exists(home))return;
+        if(!Plain(home))throw new IOException("Unsafe profile");
+        var icons=Path.Combine(home,"icons");
+        if(Directory.Exists(icons) && Plain(icons)){
+            foreach(string size in new[]{"16","24","32","48"}){
+                var dir=Path.Combine(icons,size);
+                if(!Directory.Exists(dir) || !Plain(dir))continue;
+                foreach(string path in Directory.EnumerateFiles(dir,"*.png")){
+                    var key=Path.GetFileNameWithoutExtension(path);
+                    if(key.Length==64 && Array.TrueForAll(key.ToCharArray(),Uri.IsHexDigit) && Plain(path))File.Delete(path);
+                }
+                if(Directory.GetFileSystemEntries(dir).Length==0)Directory.Delete(dir,false);
+            }
+            if(Directory.GetFileSystemEntries(icons).Length==0)Directory.Delete(icons,false);
+        }
+        var cache=Path.Combine(home,"cache");
         if(Directory.Exists(cache)){
             if(!Plain(cache))throw new IOException("Unsafe cache");
             // Only generated numeric preview and scratch names. No recursive deletion.
@@ -118,10 +131,11 @@ static class Lifecycle
             }
             if(Directory.GetFileSystemEntries(cache).Length==0)Directory.Delete(cache,false);
         }
-        foreach(string file in new[]{"library.db","library.db-shm","library.db-wal","library.db-journal",
+        foreach(string file in new[]{"catalog.db","catalog.db-shm","catalog.db-wal","catalog.db-journal",
+            "library.db","library.db-shm","library.db-wal","library.db-journal",
             "library.v1.backup.db","library.v2.backup.db","library.v3.backup.db","library.v4.backup.db",
             "theme.txt","thumbnail-size.txt","exit-on-close","restore-startup.pending"}){
-            string path=Path.Combine(Home,file);
+            string path=Path.Combine(home,file);
             if(File.Exists(path) && Plain(path))File.Delete(path);
         }
     }
@@ -135,7 +149,7 @@ static class Lifecycle
                 case "upgrade": CloseInstalled();RememberLogin();break;
                 case "restore": RestoreLogin();break;
                 case "remove": if(OwnsLink())File.Delete(Startup);break;
-                case "clear": ClearData();break;
+                case "clear": ClearData(Home);break;
                 default:return 2;
             }
             return 0;

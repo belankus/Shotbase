@@ -1,3 +1,4 @@
+mod catalog;
 mod context;
 mod pipe;
 mod tray;

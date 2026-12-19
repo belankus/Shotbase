@@ -80,12 +80,57 @@ public sealed partial class Gallery
         var id=ordered[cursor].Entry.Id;
         var input=new TextBox { Text=latest.First(e=>e.Id==id).App??"",MaxLength=80,Header="Application name" };
         AutomationProperties.SetName(input,"Application name");
-        var dialog=new ContentDialog { XamlRoot=Root.XamlRoot,Title="Edit app",Content=input,
-            PrimaryButtonText="Save",CloseButtonText="Cancel",IsPrimaryButtonEnabled=false };
-        input.TextChanged+=(_,_)=>dialog.IsPrimaryButtonEnabled=!string.IsNullOrWhiteSpace(input.Text)
-            && !new[]{"Unknown","All apps"}.Contains(input.Text.Trim(),StringComparer.OrdinalIgnoreCase);
-        if(await dialog.ShowAsync()==ContentDialogResult.Primary)
-            await Load("shots.app",new { shotId=id,app=input.Text });
+        var rows=new StackPanel {Spacing=3};
+        var hint=new TextBlock {TextWrapping=TextWrapping.Wrap,FontSize=12};
+        var reset=new Button {Content="Use automatic icon"};
+        var panel=new StackPanel {Spacing=8};
+        panel.Children.Add(input);
+        panel.Children.Add(hint);
+        panel.Children.Add(reset);
+        panel.Children.Add(new ScrollViewer {Content=rows,MaxHeight=Math.Clamp(Root.ActualHeight-400,100,300)});
+        var dialog=new ContentDialog { XamlRoot=Root.XamlRoot,Title="Edit app",Content=panel,
+            PrimaryButtonText="Save",CloseButtonText="Cancel" };
+        CatalogApp selected=null;
+        bool automatic=false;
+        void Update(){
+            string label=input.Text.Trim();
+            dialog.IsPrimaryButtonEnabled=label.Length>0 &&
+                !new[]{"Unknown","All apps"}.Contains(label,StringComparer.OrdinalIgnoreCase);
+            var mapped=catalog.Mappings.ContainsKey(label);
+            reset.Visibility=selected!=null || (mapped && !automatic)?Visibility.Visible:Visibility.Collapsed;
+            hint.Text=selected!=null?$"Use the {selected.Name} icon for every screenshot with this label. You can rename the label.":
+                mapped && !automatic?$"Saved icon for this label: {catalog.Resolve(label,out _)?.Name}":
+                "Search by name or executable, or enter a custom label. Select an app to use its icon.";
+            rows.Children.Clear();
+            foreach(var app in catalog.Search(label).Take(12)){
+                var icon=new Grid {Width=24,Height=24};
+                SetBadge(icon,app.Name,app);
+                var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};
+                row.Children.Add(icon);
+                var lines=new StackPanel {Width=210};
+                lines.Children.Add(new TextBlock {Text=app.Name,TextTrimming=TextTrimming.CharacterEllipsis});
+                lines.Children.Add(new TextBlock {Text=app.Exe.Length>0?app.Exe:app.Id,FontSize=11,Opacity=.75,TextTrimming=TextTrimming.CharacterEllipsis});
+                row.Children.Add(lines);
+                var button=new Button {Content=row,HorizontalAlignment=HorizontalAlignment.Stretch};
+                AutomationProperties.SetName(button,"Choose "+app.Name);
+                ToolTipService.SetToolTip(button,app.Id);
+                button.Click+=(_,_)=>{selected=app;automatic=false;input.Text=app.Name;Update();};
+                rows.Children.Add(button);
+            }
+        }
+        reset.Click+=(_,_)=>{selected=null;automatic=true;Update();};
+        input.TextChanged+=(_,_)=>{automatic=false;Update();};
+        Update();
+        CatalogChanged+=Update;
+        try{
+            if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
+        }finally{CatalogChanged-=Update;}
+        var label=input.Text.Trim();
+        await Load("shots.app",new { shotId=id,app=label });
+        if((selected!=null || automatic) && latest.Any(x=>x.Id==id && x.App==label)){
+            try{ApplyCatalog(await CatalogRequest("catalog.map",new {label,id=selected?.Id??""}));}
+            catch(Exception ex){Notice.Text="Could not save icon. "+ex.Message;}
+        }
     }
 
     async void ClearApp(object sender,RoutedEventArgs args)=>
@@ -117,6 +162,7 @@ public sealed partial class Gallery
         if(filter>0 && !albums.Any(a=>a.Id==filter)){filter=All;page=0;}
         UpdateSidebar();
         UpdateTimeline(data.Items);
+        StartCatalog();
         UpdateStatus();
     }
 
@@ -257,6 +303,7 @@ public sealed partial class Gallery
     {
         var item=latest.FirstOrDefault(e=>e.Id==shotId);
         if(item==null)return;
+        SetBadge(InspectorBadge,item.App??"Unknown");
         ApplicationText.Text=item.AppSource switch {
             "estimated"=>item.App+" · Estimated"+(item.AppReason switch {
                 "agreement"=>"\nHigh confidence · Pointer and focus agree",

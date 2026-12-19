@@ -51,7 +51,10 @@ static class Agent
             { WorkingDirectory=Home, CreateNoWindow=true, UseShellExecute=false });
     }
 
-    internal static async Task<(Listing Data, int Pid)> RequestAsync(string method, object parameters)
+    internal static Task<(Listing Data, int Pid)> RequestAsync(string method, object parameters) =>
+        RequestAsync<Listing>(method,parameters);
+
+    internal static async Task<(T Data, int Pid)> RequestAsync<T>(string method, object parameters)
     {
         Directory.CreateDirectory(Home);
         using var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut,
@@ -76,6 +79,6 @@ static class Agent
             throw new LibraryException(error.GetProperty("message").GetString());
         if (!root.TryGetProperty("result",out var result) || root.GetProperty("id").GetString()!="gallery")
             throw new IOException("Index unavailable");
-        return (result.Deserialize<Listing>(new JsonSerializerOptions(JsonSerializerDefaults.Web)),pid);
+        return (result.Deserialize<T>(new JsonSerializerOptions(JsonSerializerDefaults.Web)),pid);
     }
 }
