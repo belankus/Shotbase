@@ -1,0 +1,86 @@
+name: Publish preview
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows push run ID on main
+        required: true
+        type: string
+      version:
+        description: Preview version without v (must match packaging/notes-VERSION.md)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: shotbase-preview
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Select successful main build and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]]
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          sha=$(jq -er 'select(.path == ".github/workflows/windows.yml" and .event == "push" and .head_branch == "main" and .conclusion == "success" and .head_repository.full_name == .repository.full_name) | .head_sha' <<<"$run")
+          echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/packaging/notes-$VERSION.md?ref=$GITHUB_SHA" > notes.md
+          test -s notes.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release already exists"; exit 1
+          fi
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION")
+          jq -e --arg tag "refs/tags/v$VERSION" 'all(.[]; .ref != $tag)' <<<"$refs"
+      - name: Verify artifact digest and package checksums on runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" |
+            jq -ec '[.artifacts[] | select(.name=="Shotbase-windows-x64" and .expired==false)] | select(length==1) | .[0]')
+          id=$(jq -r .id <<<"$artifact")
+          digest=$(jq -er '.digest | capture("^sha256:(?<hash>[a-f0-9]{64})$").hash' <<<"$artifact")
+          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > build.zip
+          echo "$digest  build.zip" | sha256sum -c -
+          base="Shotbase-$VERSION-x64"
+          mkdir package
+          for file in "$base.msi" "$base.zip" SHA256SUMS.txt; do
+            unzip -p build.zip "$file" > "package/$file"
+            test -s "package/$file"
+          done
+          cd package
+          sha256sum "$base.msi" "$base.zip" > ../expected
+          tr -d '\r' < SHA256SUMS.txt | diff -u ../expected -
+          sha256sum -c ../expected
+      - name: Verify draft asset digests before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          base="Shotbase-$VERSION-x64"
+          cd package
+          gh release create "$tag" --draft --prerelease --target "$BUILD_SHA" \
+            --title "Shotbase ${tag/-preview./ Preview }" --notes-file ../notes.md \
+            "$base.msi" "$base.zip" SHA256SUMS.txt
+          assets=$(gh release view "$tag" --json assets,isDraft,isPrerelease,targetCommitish |
+            jq -ec --arg sha "$BUILD_SHA" 'select(.isDraft and .isPrerelease and .targetCommitish==$sha and (.assets|length)==3) | .assets')
+          for file in "$base.msi" "$base.zip" SHA256SUMS.txt; do
+            hash=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg file "$file" --arg digest "sha256:$hash" 'any(.[]; .name==$file and .digest==$digest)' <<<"$assets"
+          done
+          gh release edit "$tag" --draft=false --prerelease
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$BUILD_SHA"
+          gh release view "$tag" --json url,isDraft,isPrerelease
