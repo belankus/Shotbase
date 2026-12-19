@@ -10,10 +10,10 @@ $rule=$null
 try{
     New-Item $stage -ItemType Directory|Out-Null
     Copy-Item "$PSScriptRoot\Install.ps1","$PSScriptRoot\fixtures\Alpine.png" -Destination $stage
-    $baseline=if($UseFixture){"$PSScriptRoot\..\artifacts\UpgradeFixture.msi"}else{"$PSScriptRoot\..\artifacts\release\Shotbase-0.1.0-preview.1-x64.msi"}
-    if(!$UseFixture -and (Get-FileHash $baseline).Hash -ne 'd1147d5e1b85dd336effc6e69cd3d5933224f80a5645440ae1e5a314ab5b4f61'){throw 'Wrong M3 baseline'}
+    $baseline=if($UseFixture){"$PSScriptRoot\..\artifacts\UpgradeFixture.msi"}else{"$PSScriptRoot\..\artifacts\release-0.1.1-preview.2\Shotbase-0.1.1-preview.2-x64.msi"}
+    if(!$UseFixture -and (Get-FileHash $baseline).Hash -ne 'b989326c108b7d3a42c51f4ab1374c9aed2a886a47144bc18f507956f12b87f4'){throw 'Wrong M3.4 baseline'}
     Copy-Item $baseline "$stage\Baseline.msi"
-    Copy-Item "$PSScriptRoot\..\artifacts\release-0.1.1-preview.2\Shotbase-0.1.1-preview.2-x64.msi" "$stage\Package.msi"
+    Copy-Item "$PSScriptRoot\..\artifacts\release-0.1.2-preview.3\Shotbase-0.1.2-preview.3-x64.msi" "$stage\Package.msi"
     $extra=if($UseFixture){''}else{'-FullLifecycle'}
     if($Interactive){$extra+=' -Interactive'}
     $password=ConvertTo-SecureString ('Aa1!'+[guid]::NewGuid().ToString('N')) -AsPlainText -Force

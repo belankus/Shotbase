@@ -180,7 +180,7 @@ try{
         $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
         if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
         if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
-        if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike '0.1.1-preview.2*'){throw 'Wrong gallery version'}
+        if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike '0.1.2-preview.3*'){throw 'Wrong gallery version'}
         'PASS prior agent closed, startup and preferences retained, gallery updated'
         Invoke-Msi /i $Baseline downgrade
     }elseif(Test-Path $login){throw 'Unrequested startup link'}
@@ -197,6 +197,12 @@ try{
         $reply=([IO.StreamReader]::new($pipe)).ReadLine()|ConvertFrom-Json
         if($reply.result.items[0].id -ne 42 -or !(Test-Path "$data\library.v1.backup.db")){throw 'Legacy ID or backup missing'}
         'PASS installed agent migrated v1 preserving ID'
+        if($FullLifecycle){
+            $iconName=('A'*64)+'.png'
+            New-Item "$data\icons\32" -ItemType Directory -Force | Out-Null
+            Copy-Item $Image "$data\icons\32\$iconName"
+            'fixture' | Set-Content "$data\catalog.db"
+        }
     }finally{$pipe.Dispose();if(!$agent.HasExited){$agent.Kill();$agent.WaitForExit()}}
 }finally{
     if($installed){Invoke-Msi /x $installed uninstall}
@@ -205,7 +211,7 @@ Assert-Uninstalled
 if(!(Test-Path "$data\library.db")){throw 'Data changed'}
 'PASS uninstall retained original SHA-256 and index'
 if($FullLifecycle){
-    foreach($file in 'theme.txt','thumbnail-size.txt','library.v1.backup.db','cache\42.png'){
+    foreach($file in 'theme.txt','thumbnail-size.txt','library.v1.backup.db','cache\42.png','catalog.db',"icons\32\$iconName"){
         if(!(Test-Path "$data\$file")){throw "Default uninstall lost $file"}
     }
     # Move only the dedicated test profile aside to exercise a truly fresh install.
@@ -230,13 +236,17 @@ if($FullLifecycle){
         Copy-Item "$work\retained\library.v1.backup.db" "$data\library.v1.backup.db"
         Copy-Item $Image "$data\keep.png"
         'unrelated'|Set-Content "$data\cache\keep.txt"
+        Wait-Condition 'Fresh gallery created catalog' {Test-Path "$data\catalog.db"}
+        New-Item "$data\icons\32" -ItemType Directory -Force | Out-Null
+        Copy-Item $Image "$data\icons\32\$iconName"
+        'unrelated'|Set-Content "$data\icons\32\keep.txt"
         Invoke-Msi /x $Package purge 'REMOVEUSERDATA=1'
         $installed=$null
         Assert-Uninstalled
-        foreach($file in 'theme.txt','thumbnail-size.txt','exit-on-close','library.v1.backup.db','library.db','cache\1.png'){
+        foreach($file in 'theme.txt','thumbnail-size.txt','exit-on-close','library.v1.backup.db','library.db','cache\1.png','catalog.db',"icons\32\$iconName"){
             if(Test-Path "$data\$file"){throw "Opt-in cleanup left $file"}
         }
-        if(!(Test-Path "$data\cache\keep.txt") -or (Get-FileHash "$data\keep.png").Hash -ne $before){throw 'Unrelated data changed'}
+        if(!(Test-Path "$data\icons\32\keep.txt") -or !(Test-Path "$data\cache\keep.txt") -or (Get-FileHash "$data\keep.png").Hash -ne $before){throw 'Unrelated data changed'}
         'PASS live uninstall closed gallery and agent, opt-in cleanup retained originals and unrelated files'
     }finally{if($installed){Invoke-Msi /x $installed cleanup}}
 }

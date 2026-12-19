@@ -29,11 +29,13 @@ jobs:
           pwsh -NoProfile -File tests/M3.ps1
       - name: Package offline artifacts
         run: ./packaging/Build.ps1 -UpgradeFixture
+      - name: Check hashes, ZIP payload and signing status
+        run: ./tests/Distribution.ps1
       - name: Test per-user MSI lifecycle
         shell: powershell
-        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release-0.1.1-preview.2/Shotbase-0.1.1-preview.2-x64.msi -Image tests/fixtures/Alpine.png
+        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release-0.1.2-preview.3/Shotbase-0.1.2-preview.3-x64.msi -Image tests/fixtures/Alpine.png
       - uses: actions/upload-artifact@v4
         with:
           name: Shotbase-windows-x64
-          path: artifacts/release-0.1.1-preview.2/
+          path: artifacts/release-0.1.2-preview.3/
           if-no-files-found: error

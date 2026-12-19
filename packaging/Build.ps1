@@ -1,12 +1,17 @@
-param([switch]$UpgradeFixture)
+param([switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot\.."
+. "$PSScriptRoot\Signing.ps1"
+$signer=if($PSBoundParameters.ContainsKey('Thumbprint') -or $PSBoundParameters.ContainsKey('TimestampUrl')){
+    Get-ShotbaseSigner $Thumbprint $TimestampUrl
+}
 $version=([xml](Get-Content desktop/Shotbase.csproj -Raw)).Project.PropertyGroup.Version
 $msiVersion=$version.Split('-')[0]
 $tag="Shotbase-$version-x64"
 $stage=Join-Path $PWD "artifacts\stage-$([guid]::NewGuid())"
-$out=Join-Path $PWD "artifacts\release-$version"
+$kind=if($signer){'signed'}else{'release'}
+$out=Join-Path $PWD "artifacts\$kind-$version"
 if((Test-Path "$out\$tag.msi") -or (Test-Path "$out\$tag.zip")){throw "Move the previous packages out of $out before rebuilding"}
 New-Item $out -ItemType Directory -Force | Out-Null
 if(!(Test-Path artifacts/tools/wix.exe)){
@@ -28,12 +33,17 @@ $notices | Set-Content "$stage\Rust-notices.txt"
 $tool="$PWD\artifacts\tools\wix.exe"
 $helper="$stage-lifecycle.exe"
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 "/out:$helper" packaging\Lifecycle.cs
+foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe",$helper){
+    Set-ShotbaseSignature $path $signer
+}
 if($UpgradeFixture){
     $old=New-Item -ItemType Directory "$stage-old"
     Copy-Item "$stage\Shotbase.exe",LICENSE -Destination $old
     & $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d Version=0.0.99 -d "Payload=$old" -o artifacts/UpgradeFixture.msi
 }
-& $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d "Version=$msiVersion" -d "Payload=$stage" -o "$out\$tag.msi" -pdbtype none
+& $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d "Version=$msiVersion" -d "Payload=$stage" -o "$stage.msi" -pdbtype none
+Set-ShotbaseSignature "$stage.msi" $signer
+Copy-Item -LiteralPath "$stage.msi" -Destination "$out\$tag.msi"
 $zip="$out\$tag.zip"
 
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,$zip)
