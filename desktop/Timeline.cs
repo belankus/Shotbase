@@ -119,10 +119,12 @@ public sealed partial class Gallery
     {
         if (Shots.ItemsPanelRoot is not ItemsWrapGrid panel || Shots.ActualWidth<1) return;
         var width=Math.Max(1,Shots.ActualWidth-12);
-        int columns=Math.Max(1,(int)(width/Zoom.Value));
+        // Keep the default density near three columns on wide desktops.
+        var target=Zoom.Value*Math.Clamp(width/780,1,1.65);
+        int columns=Math.Max(1,(int)(width/target));
         panel.MaximumRowsOrColumns=columns;
         panel.ItemWidth=Math.Floor(width/columns);
-        panel.ItemHeight=Math.Round((panel.ItemWidth-12)*9/16)+46;
+        panel.ItemHeight=Math.Round((panel.ItemWidth-14)*9/16)+44;
     }
 
     // Only realized grid containers request bitmaps. A recycled tile gets a new source.

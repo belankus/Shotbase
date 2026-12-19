@@ -46,6 +46,22 @@ public sealed partial class Gallery
     }
 
     // Source labels can be entered manually. Only resolve local registered executables.
+    static string LocalProgram(string name)
+    {
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return name.ToLowerInvariant() switch {
+            "spotify"=>Path.Combine(roaming,@"Spotify\Spotify.exe"),
+            "notion"=>Path.Combine(local,@"Programs\Notion\Notion.exe"),
+            "vs code" or "visual studio code"=>Path.Combine(local,@"Programs\Microsoft VS Code\Code.exe"),
+            "figma"=>Path.Combine(local,@"Figma\Figma.exe"),
+            "slack"=>Path.Combine(local,@"slack\slack.exe"),
+            "explorer" or "file explorer" or "windows explorer"=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),
+            "notepad" or "calculator" or "calc"=>Path.Combine(Environment.SystemDirectory,name.Equals("notepad",StringComparison.OrdinalIgnoreCase)?"notepad.exe":"calc.exe"),
+            _=>null
+        };
+    }
+
     static async Task<BitmapImage> LoadIcon(string name)
     {
         try{
@@ -53,13 +69,18 @@ public sealed partial class Gallery
                 "vs code" or "visual studio code"=>"Code",
                 "microsoft edge"=>"msedge",
                 "google chrome"=>"chrome",
+                "microsoft excel"=>"excel",
+                "microsoft word"=>"winword",
+                "microsoft powerpoint"=>"powerpnt",
+                "adobe photoshop"=>"photoshop",
+                "mozilla firefox"=>"firefox",
                 _=>Path.GetFileNameWithoutExtension(name)
             };
             if(name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return null;
             var key=@"\Software\Microsoft\Windows\CurrentVersion\App Paths\"+exe+".exe";
             var path=await Task.Run(()=> (Registry.GetValue("HKEY_CURRENT_USER"+key,"",null)
                 ?? Registry.GetValue("HKEY_LOCAL_MACHINE"+key,"",null)) as string);
-            path=path?.Trim('"');
+            path=path?.Trim('"')??LocalProgram(name);
             if(string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path) || path.StartsWith('\\')
                 || !path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)
                 || new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)return null;

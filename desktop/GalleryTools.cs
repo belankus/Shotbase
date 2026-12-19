@@ -31,18 +31,19 @@ public sealed partial class Gallery
                 File.WriteAllText(ZoomFile,((int)Zoom.Value).ToString());
             }catch(Exception ex){ReportError("Could not save thumbnail size. "+ex.Message);}
         };
-        Root.SizeChanged+=(_,_)=>{
-            AppFilter.Width=Root.ActualWidth<500?102:166;
-            bool roomy=Root.ActualWidth>=900;
-            Grid.SetRow(GalleryHeader,roomy?0:1);
-            GalleryHeader.Margin=roomy?new Thickness(220,0,108,0):new Thickness(0);
-        };
         GalleryTools.SizeChanged+=(_,_)=>{
-            bool small=GalleryTools.ActualWidth<540;
-            Zoom.Width=small?76:142;
-            LibraryTitle.FontSize=small?18:25;
-            Grid.SetRow(LibraryTitle,small?1:0);
-            Grid.SetColumnSpan(LibraryTitle,small?2:1);
+            double width=GalleryTools.ActualWidth;
+            bool roomy=width>=865;
+            AppFilter.Width=width<475?105:164;
+            Search.PlaceholderText=width<475?"Search":"Search filenames and apps";
+            GalleryHeader.Width=width>1120?Math.Min(654,width*.53):double.NaN;
+            GalleryHeader.HorizontalAlignment=width>1120?HorizontalAlignment.Right:HorizontalAlignment.Stretch;
+            Grid.SetRow(GalleryHeader,roomy?0:1);
+            Grid.SetColumn(GalleryHeader,roomy?1:0);
+            Grid.SetColumnSpan(GalleryHeader,roomy?1:3);
+            LibraryTitle.MaxWidth=Math.Max(60,roomy?width*.27:width-173);
+            LibraryTitle.FontSize=width<445?17:width>1000?29:25;
+            Zoom.Width=Math.Clamp(width*.19,72,224);
         };
         Shots.GotFocus+=FocusTile;
         Shots.LostFocus+=FocusTile;
@@ -56,7 +57,7 @@ public sealed partial class Gallery
         bool show=section.Visibility!=Visibility.Visible;
         section.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         var toggle=(Button)sender;
-        toggle.Content=(show?"⌄   ":"›   ")+(apps?"Apps":"Collections");
+        (apps?AppsArrow:CollectionsArrow).Glyph=show?"\uE70D":"\uE76C";
         AutomationProperties.SetItemStatus(toggle,show?"Expanded":"Collapsed");
     }
 
@@ -112,8 +113,11 @@ public sealed partial class Gallery
     Grid hoveredTile,focusedTile;
     static void ShowQuick(Grid tile,bool visible)
     {
-        if(tile?.FindName("Quick") is Grid quick)
-            quick.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+        if(tile?.FindName("Quick") is not Grid quick)return;
+        var next=visible?Visibility.Visible:Visibility.Collapsed;
+        if(quick.Visibility==next)return;
+        quick.Visibility=next;
+        if(visible)FadeIn(quick);
     }
 
     void TileReady(object sender,RoutedEventArgs e)

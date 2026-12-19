@@ -40,6 +40,7 @@ public sealed partial class Gallery
         origin=shot.Entry.Id;
         offset=Scroller(Shots)?.VerticalOffset??0;
         Viewer.Visibility=Visibility.Visible;
+        FadeIn(Viewer);
         LibraryPane.IsHitTestVisible=false;
         LibraryPane.Opacity=0;
         detailsOpen=false;
@@ -51,10 +52,10 @@ public sealed partial class Gallery
     void LayoutViewer()
     {
         bool compact=Root.ActualWidth<720;
-        LibraryTitle.FontSize=Root.ActualWidth<400?17:25;
+
         Details.Visibility=compact?Visibility.Visible:Visibility.Collapsed;
         Inspector.Visibility=compact&&!detailsOpen?Visibility.Collapsed:Visibility.Visible;
-        Inspector.Width=compact?Math.Max(1,Root.ActualWidth-46):250;
+        Inspector.Width=compact?Math.Max(1,Root.ActualWidth-46):264;
         Full.Visibility=compact&&detailsOpen?Visibility.Collapsed:Visibility.Visible;
         Details.Content=detailsOpen?"Show image":"Details";
     }
@@ -70,7 +71,7 @@ public sealed partial class Gallery
         Next.IsEnabled=index<ordered.Count-1;
         Position.Text=$"{index+1} / {ordered.Count}";
         FileNameText.Text=shot.Name;
-        LocationText.Text=shot.Location;
+        LocationText.Text=DisplayPath(shot.Location);
         LocalDate.Text=shot.Entry.FileTimeUtc>0?shot.Local.ToString("f")+"  "+shot.Local.ToString("zzz"):"Time unavailable";
         SourceText.Text=shot.Entry.FileTimeUtc<=0 ? "No file timestamp" :
             shot.Entry.TimeSource=="created"?"Estimated from file creation time":"Estimated from file modification time";

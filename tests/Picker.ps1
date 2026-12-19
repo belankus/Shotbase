@@ -1,8 +1,26 @@
 param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
 . "$PSScriptRoot\M11.ps1" -BuildFolder $BuildFolder -TrayHelpersOnly
+# WinUI replaces the automation tree while a ContentDialog closes.
+function Get-PickerElements {
+ for($attempt=0;;$attempt++){
+  try {
+   $nodes=Get-Elements
+   return $nodes
+  } catch {
+   $reason=$_.Exception.GetBaseException()
+   if($ui.HasExited -or $attempt -ge 4 -or
+      ($reason -isnot [Windows.Automation.ElementNotAvailableException] -and $reason.HResult -ne -2147220991)){throw}
+   Start-Sleep -Milliseconds 120
+  }
+ }
+}
 function Click-Control($label, $last=$false) {
- $buttons=@(Get-Elements | Where-Object {$_.Current.Name -eq $label -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button})
- if(!$buttons.Count){throw "No $label button"}
+ for($attempt=0;$attempt -lt 15;$attempt++){
+  $buttons=@(Get-PickerElements | Where-Object {$_.Current.Name -eq $label -and $_.Current.IsEnabled -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button})
+  if($buttons.Count){break}
+  Start-Sleep -Milliseconds 120
+ }
+ if(!$buttons.Count){throw "No enabled $label button"}
  $node=if($last){$buttons[-1]}else{$buttons[0]}
  $node.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
@@ -14,7 +32,7 @@ try {
  Find-Tray
  Click-Control 'Add folder'
  Wait-Check 'Native picker' {
-  $script:dialog=Get-Elements | Where-Object {$_.Current.ClassName -eq '#32770'} | Select-Object -First 1
+  $script:dialog=Get-PickerElements | Where-Object {$_.Current.ClassName -eq '#32770'} | Select-Object -First 1
   $null -ne $dialog
  }
  Start-Sleep -Milliseconds 900
@@ -50,19 +68,28 @@ public static class PickerNative {
  if($field -eq [IntPtr]::Zero -or $ok -eq [IntPtr]::Zero){throw "Missing controls $h $field $ok"}
  [void][PickerNative]::SendMessage($field,12,0,$folder.FullName)
  [void][TestWindow]::PostMessage($ok,245,0,0)
- Wait-Check 'Confirmation' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains 'Add screenshot folder?'}
+ Wait-Check 'Confirmation' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Add screenshot folder?'}
  Click-Control 'Add folder'
  Assert-Gallery '2 screenshots'
  Invoke-Tray 4
- Wait-Check 'Settings list' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains $folder.FullName}
+ Wait-Check 'Settings list' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains $folder.FullName}
  Click-Control 'Remove' $true
- Wait-Check 'Removal dialog' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
+ Wait-Check 'Removal dialog' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
  Click-Control 'Cancel'
- Wait-Check 'Cancel retains indexed folder' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains $folder.FullName}
+ Wait-Check 'Cancel retains indexed folder' {
+  $nodes=Get-PickerElements
+  $names=$nodes | ForEach-Object {$_.Current.Name}
+  $names -notcontains 'Remove folder?' -and $names -contains $folder.FullName -and
+   @($nodes | Where-Object {$_.Current.Name -eq 'Remove' -and $_.Current.IsEnabled}).Count -eq 2
+ }
  Click-Control 'Remove' $true
- Wait-Check 'Removal dialog again' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
+ Wait-Check 'Removal dialog again' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
  Click-Control 'Remove'
- Wait-Check 'Folder removed from Settings' {(Get-Elements | ForEach-Object {$_.Current.Name}) -notcontains $folder.FullName}
+ Wait-Check 'Folder removed from Settings' {
+  $names=Get-PickerElements | ForEach-Object {$_.Current.Name}
+  $names -contains 'Back to gallery' -and $names -notcontains 'Remove folder?' -and
+   $names -notcontains $folder.FullName -and $names -contains 'Remove'
+ }
  Click-Control 'Back to gallery'
  Assert-Gallery '1 screenshot'
  if(!(Test-Path "$folder\Orchid.png")){throw 'Source removed'}

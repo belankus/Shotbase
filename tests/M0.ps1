@@ -76,7 +76,7 @@ function Assert-Gallery($expected){
   "Logo $width px, tile $($bounds.Width) px"
  }
  $files=Get-ChildItem "$env:SHOTBASE_HOME\cache" -Filter *.png
- if($files.Count -ne [int]$expected.Substring(0,1)){throw 'Wrong cache count'}
+ if($files.Count -ne [int]($expected.Split(' ')[0])){throw 'Wrong cache count'}
  foreach($file in $files){
   $bmp=[Drawing.Image]::FromFile($file.FullName)
   try {if($bmp.Width -ne 480 -or $bmp.Height -ne 270){throw 'Bad preview'}} finally {$bmp.Dispose()}

@@ -21,7 +21,7 @@ public sealed partial class Gallery : Window
         StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(980,720));
+        InitializeChrome();
         Root.Loaded += Refresh;
         InitializeTimeline();
         InitializeOrganizer();

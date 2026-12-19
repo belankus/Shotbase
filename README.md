@@ -107,9 +107,14 @@ pwsh -NoProfile -File tests/M2.ps1
 pwsh -NoProfile -File tests/M3.ps1
 pwsh -NoProfile -File tests/M31.ps1
 pwsh -NoProfile -File tests/M32.ps1
+pwsh -NoProfile -File tests/M33.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```
+
+M33 compares the Debug gallery, preview and Settings with 12 PNG references under `tests/visual/M33`. It uses a 1536 × 1024 client area in both themes and 680 × 920 fixtures at simulated 125% (light) and 200% (dark). Run on an interactive Windows desktop with the pointer away from the test window. Fixture dates and labels are fixed, and paths are anonymized for these Debug renders. The script captures only its own window. Actual renders are under the reported `tests/.runs` directory.
+
+A pixel counts as changed if any RGB channel differs by more than 32. The limits are 1% of the image and 8% of a 192 × 192 block. A synthetic patch verifies the comparison detects local changes. Fonts, system accents, installed app icons, and Windows versions can affect results. Inspect mismatches before using `-Record` to replace references for an intentional design change. Use `-DesktopOnly` for a quick pass in the light desktop layout.
 
 T052 moves the cursor over overlapping test windows, simulates the overlay in an isolated Debug profile and restores the cursor on exit. Its images are synthetic. Monitor geometry tests include a simulated secondary display with negative coordinates.
 

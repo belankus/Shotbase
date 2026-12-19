@@ -74,6 +74,7 @@ public sealed partial class Gallery
             restorePane=Navigation.IsPaneOpen;
             GalleryActions.Visibility=GalleryHeader.Visibility=GalleryBody.Visibility=Visibility.Collapsed;
             Preferences.Visibility=Visibility.Visible;
+            FadeIn(Preferences);
             SettingsMessage.Visibility=Visibility.Collapsed;
             SettingsScroll.ChangeView(null,0,null,true);
             UpdateSidebar();

@@ -29,7 +29,7 @@ public sealed partial class Gallery
             if(wide==inline)return;
             wide=inline;
             SettingsMenu.Visibility=inline?Visibility.Collapsed:Visibility.Visible;
-            Preferences.Padding=new Thickness(inline?18:0,0,0,0);
+            Preferences.Padding=new Thickness(inline?20:10,12,0,0);
             if(InSettings)restorePane=inline;
             Navigation.DisplayMode=inline?SplitViewDisplayMode.Inline:SplitViewDisplayMode.Overlay;
             Navigation.IsPaneOpen=inline;
@@ -136,11 +136,14 @@ public sealed partial class Gallery
         AlbumLinks.Children.Clear();
         foreach(var album in albums)
         {
+            var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};
+            row.Children.Add(new FontIcon {Glyph="\uE8B7",FontSize=16});
+            row.Children.Add(new TextBlock {Text=album.Name,MaxWidth=137,TextTrimming=TextTrimming.CharacterEllipsis});
             var link=new Button {
                 HorizontalAlignment=HorizontalAlignment.Stretch,
                 HorizontalContentAlignment=HorizontalAlignment.Left,
                 Style=!InSettings && album.Id==filter?accent:normal,
-                Content=new TextBlock { Text=album.Name,TextTrimming=TextTrimming.CharacterEllipsis }
+                Content=row
             };
             AutomationProperties.SetName(link,album.Name);
             ToolTipService.SetToolTip(link,album.Name);

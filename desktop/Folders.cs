@@ -63,7 +63,7 @@ public sealed partial class Gallery
             var row = new Grid {ColumnSpacing=8};
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
-            var text = new TextBlock {Text=path,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+            var text = new TextBlock {Text=DisplayPath(path),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
             row.Children.Add(text);
             var button = new Button {Content=excluded?"Include":"Remove"};
             button.Click+=async (_,_)=>{
