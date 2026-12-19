@@ -24,6 +24,9 @@
      <SolidColorBrush x:Key="CurrentBrush" Color="{ThemeResource SystemColorWindowColor}"/>
     </ResourceDictionary>
    </ResourceDictionary.ThemeDictionaries>
+   <DataTemplate x:Key="FolderTemplate">
+    <TreeViewItem Content="{Binding Content}"/>
+   </DataTemplate>
    <CornerRadius x:Key="SurfaceRadius">9</CornerRadius>
    <Style x:Key="PageTitle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="27"/>
@@ -281,12 +284,10 @@
            <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
            <TextBlock Text="Screenshot folders" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
-          <TextBlock Text="All PNG and JPEG files in these folders and their subfolders are indexed locally." Style="{StaticResource HelpText}"/>
+          <TextBlock Text="Clear a checkbox to exclude a folder and its subfolders. A dash means some subfolders are excluded." Style="{StaticResource HelpText}"/>
           <StackPanel x:Name="Folders" Spacing="8"/>
           <Button Content="Add folder" Click="AddFolder" AccessKey="A"/>
-          <TextBlock Text="Excluded subfolders" FontWeight="SemiBold" Margin="0,6,0,0"/>
-          <StackPanel x:Name="Exclusions" Spacing="8"/>
-          <Button Content="Exclude subfolder" Click="ExcludeFolder"/>
+
          </StackPanel>
         </Border>
         <Border Style="{StaticResource SettingsCard}">

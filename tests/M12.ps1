@@ -98,12 +98,20 @@ try{
  }
  Start-Gallery '5 screenshots'
  Wait-Check 'Offline folder offers Retry' { Test-GalleryText 'Retry' }
+ Invoke-Button Settings
+ Wait-Check 'Offline root disabled in Settings' {
+  (Test-GalleryText 'Offline · 1 screenshot') -and (Get-Elements | Where-Object {$_.Current.Name -eq 'Folders in Screens' -and !$_.Current.IsEnabled})
+ }
  Copy-Item "$PSScriptRoot\fixtures\Orchid.png" $folder
  Connect-FixtureDrive
  Wait-Check 'Reconnect reconciles missed change' {
   $data=Invoke-Library
   !$data.offline.Count -and $data.items.Count -eq 6
  }
+ Wait-Check 'Reconnected root enabled' {
+  (Test-GalleryText 'Active · 2 screenshots') -and (Get-Elements | Where-Object {$_.Current.Name -eq 'Folders in Screens' -and $_.Current.IsEnabled})
+ }
+ Invoke-Button 'Back to gallery'
  Assert-Gallery '6 screenshots'
  $null=Invoke-Library roots.remove @{path=$path}
  if(@(Get-ChildItem $folder).Count -ne 2){throw 'Original removed'}

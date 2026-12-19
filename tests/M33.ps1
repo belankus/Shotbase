@@ -1,11 +1,11 @@
 # Visual regression on an interactive Windows desktop. Captures only this test process.
 param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",
-      [switch]$Record,[switch]$RecordCatalog,[switch]$DesktopOnly)
+      [switch]$Record,[switch]$RecordCatalog,[switch]$RecordFolders,[switch]$DesktopOnly,[switch]$CompactOnly)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 $baseline=Join-Path $PSScriptRoot 'visual\M33'
 $actual=Join-Path $env:SHOTBASE_HOME 'renders'
 New-Item $actual -ItemType Directory | Out-Null
-if($Record -or $RecordCatalog){New-Item $baseline -ItemType Directory -Force | Out-Null}
+if($Record -or $RecordCatalog -or $RecordFolders){New-Item $baseline -ItemType Directory -Force | Out-Null}
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -14,6 +14,17 @@ public static class GalleryRender {
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window,out Rect rect);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [StructLayout(LayoutKind.Sequential)]public struct Rect { public int x,y,width,height; }
+    // Confirm that the expanded tree, including its nested rows, is actually in the captured area.
+    public static int FolderRows(int[] pixels,int width){
+        int last=-10,rows=0;
+        for(int i=0;i<pixels.Length;i++){
+            int c=pixels[i];
+            if(((c>>16)&255)<185 || ((c>>8)&255)<120 || ((c>>8)&255)>195 || (c&255)>75)continue;
+            if(i/width-last>6)rows++;
+            last=i/width;
+        }
+        return rows;
+    }
     public static double[] Difference(int[] a,int[] b,int width){
         if(a.Length!=b.Length)throw new Exception("Wrong image size");
         int changed=0,peak=0,columns=(width+191)/192;
@@ -60,9 +71,12 @@ function Save-View($name) {
     try{
         $bmp.Save("$actual\$file",[Drawing.Imaging.ImageFormat]::Png)
         $pixels=Get-Pixels $bmp
+        if($name -eq 'folders' -and [GalleryRender]::FolderRows($pixels,$w) -lt 4){
+            throw "Expected at least four visible folder icons in $file"
+        }
         $sample=for($i=0;$i -lt $pixels.Length;$i+=177){$pixels[$i]}
         if(@($sample | Sort-Object -Unique).Count -lt 25){throw "Blank capture $file"}
-        if($Record -or ($RecordCatalog -and $file -match '-(preview|settings)\.png$')){
+        if($Record -or ($RecordFolders -and $name -in "settings","folders") -or ($RecordCatalog -and $file -match '-(preview|settings)\.png$')){
             Copy-Item "$actual\$file" "$baseline\$file"
             "Recorded $file"
         }else{
@@ -88,6 +102,9 @@ $env:SHOTBASE_TEST_ZONE='UTC'
 $env:SHOTBASE_TEST_NOW='2026-01-22T17:00:00Z'
 $labels='Microsoft Edge','VS Code','Figma','Notion','Spotify','File Explorer'
 try {
+    foreach($dir in 'Design','Work\Private','Work\Projects','Reference'){
+        New-Item "$inbox\$dir" -ItemType Directory | Out-Null
+    }
     foreach($n in 0..11){
         $src=@('Lagoon','Alpine','Orchid')[$n%3]
         $file=Copy-Item "$PSScriptRoot\fixtures\$src.png" "$inbox\Visual-$n.png" -PassThru
@@ -95,7 +112,7 @@ try {
         $file.CreationTimeUtc=$time
         $file.LastWriteTimeUtc=$time
     }
-    $cases=if($DesktopOnly){'Light-100'}else{'Light-100','Dark-100','Light-125','Dark-200'}
+    $cases=if($DesktopOnly){'Light-100'}elseif($CompactOnly){'Light-125','Dark-200'}else{'Light-100','Dark-100','Light-125','Dark-200'}
     foreach($case in $cases){
         $theme,$scale=$case.Split('-')
         $env:SHOTBASE_TEST_THEME=$theme
@@ -109,6 +126,7 @@ try {
                 $null=Invoke-Library shots.app @{shotId=$item.id;app=$labels[$index%6]}
             }
             foreach($album in 'Work','Inspiration','Personal'){$null=Invoke-Library collections.create @{name=$album}}
+            $null=Invoke-Library exclusions.add @{path="$inbox\Work\Private"}
             $seeded=$true
         }
         Wait-Check 'Fixture sources' { Find-Control Text 'Microsoft Edge' }
@@ -131,6 +149,20 @@ try {
         Click-Button Settings
         Wait-Check 'Settings visible' {Find-Control Button 'Back to gallery'}
         Save-View settings
+        Click-Button 'Folder actions for Inbox'
+        $expand=Find-Control MenuItem 'Expand all'
+        $expand.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-Check 'Nested folder visible' {Find-Control CheckBox 'Monitor Private'}
+        $privateNode=Find-Control CheckBox 'Monitor Private'
+        if($scale -ne '100'){
+            $viewport=Get-Elements | Where-Object {$_.Current.AutomationId -eq 'SettingsScroll'} | Select-Object -First 1
+            $scroller=$viewport.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+            $percent=if($scale -eq '200'){32}else{28}
+            $scroller.SetScrollPercent(-1,$percent)
+            Start-Sleep -Milliseconds 650
+            if([Math]::Abs($scroller.Current.VerticalScrollPercent-$percent) -gt 1){throw 'Settings scroll did not settle'}
+        }
+        Save-View folders
         Close-Gallery
     }
 }finally{try{Close-Gallery}finally{Stop-TestAgent}}

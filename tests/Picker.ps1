@@ -73,22 +73,28 @@ public static class PickerNative {
  Assert-Gallery '2 screenshots'
  Invoke-Tray 4
  Wait-Check 'Settings list' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains $folder.FullName}
- Click-Control 'Remove' $true
+ Click-Control "Folder actions for $($folder.Name)"
+ Wait-Check 'Root menu' {Get-PickerElements | Where-Object {$_.Current.Name -eq 'Remove folder'}}
+ $remove=Get-PickerElements | Where-Object {$_.Current.Name -eq 'Remove folder'} | Select-Object -First 1
+ $remove.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
  Wait-Check 'Removal dialog' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
  Click-Control 'Cancel'
  Wait-Check 'Cancel retains indexed folder' {
   $nodes=Get-PickerElements
   $names=$nodes | ForEach-Object {$_.Current.Name}
   $names -notcontains 'Remove folder?' -and $names -contains $folder.FullName -and
-   @($nodes | Where-Object {$_.Current.Name -eq 'Remove' -and $_.Current.IsEnabled}).Count -eq 2
+   @($nodes | Where-Object {$_.Current.Name -like 'Folder actions for *' -and $_.Current.IsEnabled}).Count -eq 2
  }
- Click-Control 'Remove' $true
+ Click-Control "Folder actions for $($folder.Name)"
+ Wait-Check 'Root menu' {Get-PickerElements | Where-Object {$_.Current.Name -eq 'Remove folder'}}
+ $remove=Get-PickerElements | Where-Object {$_.Current.Name -eq 'Remove folder'} | Select-Object -First 1
+ $remove.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
  Wait-Check 'Removal dialog again' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
  Click-Control 'Remove'
  Wait-Check 'Folder removed from Settings' {
   $names=Get-PickerElements | ForEach-Object {$_.Current.Name}
   $names -contains 'Back to gallery' -and $names -notcontains 'Remove folder?' -and
-   $names -notcontains $folder.FullName -and $names -contains 'Remove'
+   $names -notcontains $folder.FullName -and $names -contains 'Folder actions for Inbox'
  }
  Click-Control 'Back to gallery'
  Assert-Gallery '1 screenshot'

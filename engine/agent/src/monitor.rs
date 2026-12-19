@@ -99,13 +99,20 @@ impl Monitor {
     }
 
     fn update(&mut self) -> Result<Value> {
+        self.update_root(None)
+    }
+
+    fn update_root(&mut self, target: Option<i64>) -> Result<Value> {
         self.lib
             .db
             .execute("UPDATE settings SET paused=?1 WHERE paused!=?1", [paused()])?;
         self.attach()?;
         if !paused() {
             SCANNING.store(true, SeqCst);
-            let outcome = self.lib.scan();
+            let outcome = match target {
+                None => self.lib.scan(),
+                Some(_) => self.lib.scan_root(target),
+            };
             SCANNING.store(false, SeqCst);
             self.retry = outcome?;
         }
@@ -123,7 +130,20 @@ impl Monitor {
         ensure!(req["v"] == 1, "Invalid protocol");
         let method = req["method"].as_str().unwrap_or_default();
         let params = &req["params"];
+        let mut target = None;
         match method {
+            "roots.scan" => {
+                ensure!(!paused(), "Resume monitoring before scanning");
+                let path = Path::new(params["path"].as_str().unwrap_or_default());
+                target = Some(
+                    self.lib
+                        .roots()?
+                        .into_iter()
+                        .find(|(_, p)| p == path)
+                        .ok_or_else(|| anyhow::anyhow!("Unknown folder"))?
+                        .0,
+                );
+            }
             "catalog.get" | "catalog.sync" | "catalog.map" => {
                 return crate::catalog::request(self.lib.cache.parent().unwrap(), method, params);
             }
@@ -149,7 +169,8 @@ impl Monitor {
                     .as_bool()
                     .ok_or_else(|| anyhow::anyhow!("Missing paused"))?,
             ),
-            "roots.add" | "roots.remove" | "exclusions.add" | "exclusions.remove" => {
+            "roots.add" | "roots.remove" | "exclusions.add" | "exclusions.remove"
+            | "exclusions.clear" => {
                 self.lib.configure(
                     method,
                     Path::new(params["path"].as_str().unwrap_or_default()),
@@ -158,7 +179,7 @@ impl Monitor {
             }
             _ => anyhow::bail!("Unknown request"),
         }
-        let state = self.update()?;
+        let state = self.update_root(target)?;
         if self.retry && !paused() {
             DIRTY.store(true, SeqCst);
         }

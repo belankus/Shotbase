@@ -26,7 +26,11 @@ dotnet build desktop/Shotbase.slnx -p:Platform=x64
 
 Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox or **Add folder** to monitor an existing screenshot directory. Confirm the folder to include PNG and JPEG files in all its subfolders. The agent rejects overlapping roots and skips reparse points. Changes appear without pressing F5.
 
-Under **Settings**, exclude a subfolder or remove a folder. Removing it clears the associated active index entries and previews while keeping originals. When a drive is unavailable, Shotbase keeps its index and automatically checks for reconnection. **Retry** checks immediately.
+Under **Settings → Screenshot folders**, expand a monitored folder to browse its subfolders. Shotbase reads each branch when opened. The numbers include indexed screenshots in descendant folders. A check means the entire branch is monitored. A dash means some subfolders are excluded. An empty box excludes the entire branch.
+
+Use **Space** on a focused checkbox to change the rule. Review the number of affected screenshots before confirming. Checking a partially monitored folder offers to include all its excluded descendants. Excluding a folder removes previews, favorites, labels and collection membership from the active library even while paused. The original files stay on disk. Including it again indexes the files when monitoring resumes, without restoring old metadata.
+
+Use the **…** menu on a root to open it in Explorer, rescan just that root, expand or collapse all branches, or remove it from the library. Removing a root clears its index and exclusions. While a drive is offline, its cached entries remain available and browsing is disabled. Shotbase automatically checks for reconnection. **Retry** checks immediately.
 
 The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db library.v3.backup.db or library.v4.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
@@ -118,15 +122,18 @@ pwsh -NoProfile -File tests/M32.ps1
 pwsh -NoProfile -File tests/M33.ps1
 pwsh -NoProfile -File tests/Catalog.ps1
 pwsh -NoProfile -File tests/M35.ps1
+pwsh -NoProfile -File tests/M36.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```
 
 Catalog.ps1 checks deterministic matching and the MSI cleanup routine against synthetic data. M35 requires desktop Edge and a packaged app. It exercises the actual Shell catalog, PNG cache, manual mapping, restart and refresh on a separate test profile. Like other gallery tests, it leaves a local catalog under the ignored tests/.runs folder. Keep that folder private.
 
-M33 compares the Debug gallery, preview and Settings with 12 PNG references under `tests/visual/M33`. It uses a 1536 × 1024 client area in both themes and 680 × 920 fixtures at simulated 125% (light) and 200% (dark). Run on an interactive Windows desktop with the pointer away from the test window. Fixture dates and labels are fixed, and paths are anonymized for these Debug renders. The script captures only its own window. Actual renders are under the reported `tests/.runs` directory.
+M36 checks lazy expansion, keyboard access, tri-state selection, cancellation, inclusion while paused, per-folder rescan and original file integrity. Picker and M12 cover native folder selection, removal, offline drives and reconnect.
 
-A pixel counts as changed if any RGB channel differs by more than 32. The limits are 1% of the image and 8% of a 192 × 192 block. A synthetic patch verifies the comparison detects local changes. Fonts, system accents, installed app icons, and Windows versions can affect results. Inspect mismatches before using `-Record` to replace references for an intentional design change. Use `-DesktopOnly` for a quick pass in the light desktop layout.
+M33 compares the Debug gallery, preview, Settings and expanded folder tree with 16 PNG references under `tests/visual/M33`. It uses a 1536 × 1024 client area in both themes and 680 × 920 fixtures at simulated 125% (light) and 200% (dark). Run on an interactive Windows desktop with the pointer away from the test window. Fixture dates and labels are fixed, and paths are anonymized for these Debug renders. The script captures only its own window. Actual renders are under the reported `tests/.runs` directory.
+
+A pixel counts as changed if any RGB channel differs by more than 32. The limits are 1% of the image and 8% of a 192 × 192 block. A synthetic patch verifies the comparison detects local changes. Fonts, system accents, installed app icons, and Windows versions can affect results. Inspect mismatches before using `-Record` to replace references for an intentional design change. Use `-RecordFolders` to update only the Settings and expanded folder references after reviewing layout changes. Use `-DesktopOnly` for a quick pass in the light desktop layout.
 
 T052 moves the cursor over overlapping test windows, simulates the overlay in an isolated Debug profile and restores the cursor on exit. Its images are synthetic. Monitor geometry tests include a simulated secondary display with negative coordinates.
 

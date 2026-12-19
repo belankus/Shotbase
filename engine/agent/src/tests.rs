@@ -289,3 +289,65 @@ fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
     assert_eq!(data["items"][0]["favorite"], true);
     Ok(())
 }
+
+#[test]
+fn exclusion_boundaries_and_overlap() -> Result<()> {
+    let dir = Fixture::new("rules")?;
+    let mut lib = Library::open(&dir.0)?;
+    let root = dir.0.join("Inbox");
+    let parent = root.join("Work");
+    let child = parent.join("Draft");
+    let deeper = child.join("More");
+    let sibling = parent.join("Drafts");
+    let outside = dir.0.join("Inbox2");
+    for folder in [&deeper, &sibling, &outside] {
+        fs::create_dir_all(folder)?;
+    }
+    lib.configure("exclusions.add", &child)?;
+    for bad in [
+        &root,
+        &parent,
+        &child,
+        &deeper,
+        &outside,
+        &parent.join("DRAFT"),
+        &parent.join("Draft/../Drafts"),
+    ] {
+        assert!(lib.configure("exclusions.add", bad).is_err());
+    }
+    lib.configure("exclusions.add", &sibling)?;
+    assert_eq!(lib.exclusions()?.len(), 2);
+    lib.configure("exclusions.remove", &child)?;
+    assert_eq!(lib.exclusions()?, vec![sibling]);
+    Ok(())
+}
+
+#[test]
+fn scoped_scan_and_clear_preserve_siblings() -> Result<()> {
+    let dir = Fixture::new("scoped")?;
+    let ext = Fixture::new("scoped-other")?;
+    let mut lib = Library::open(&dir.0)?;
+    let inbox = dir.0.join("Inbox");
+    lib.configure("roots.add", &ext.0)?;
+    for root in [&inbox, &ext.0] {
+        fs::copy("../../tests/fixtures/Alpine.png", root.join("original.png"))?;
+        fs::create_dir_all(root.join("Work/Private"))?;
+        lib.configure("exclusions.add", &root.join("Work/Private"))?;
+    }
+    lib.scan()?;
+    fs::remove_file(inbox.join("original.png"))?;
+    fs::copy("../../tests/fixtures/Orchid.png", ext.0.join("new.png"))?;
+    let id = lib
+        .roots()?
+        .into_iter()
+        .find(|(_, p)| p == &inbox)
+        .unwrap()
+        .0;
+    lib.scan_root(Some(id))?;
+    let state = lib.snapshot()?;
+    assert_eq!(state["items"].as_array().unwrap().len(), 1);
+    assert_eq!(state["items"][0]["name"], "original.png");
+    lib.configure("exclusions.clear", &inbox.join("Work"))?;
+    assert_eq!(lib.exclusions()?, vec![ext.0.join("Work/Private")]);
+    Ok(())
+}

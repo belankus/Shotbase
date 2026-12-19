@@ -126,6 +126,21 @@ impl Library {
                     "Unknown folder"
                 );
             }
+            "exclusions.clear" => {
+                let rules = self.exclusions()?;
+                ensure!(
+                    roots.iter().any(|(_, p)| key(path).starts_with(key(p))),
+                    "Unknown folder"
+                );
+                let tx = self.db.transaction()?;
+                for rule in rules.into_iter().filter(|p| key(p).starts_with(key(path))) {
+                    tx.execute(
+                        "DELETE FROM exclusions WHERE path=?1",
+                        [rule.to_string_lossy()],
+                    )?;
+                }
+                tx.commit()?;
+            }
             "exclusions.remove" => {
                 ensure!(
                     self.db
@@ -161,12 +176,29 @@ impl Library {
                     self.db
                         .execute("INSERT INTO roots(path) VALUES(?1)", [text])?;
                 } else {
-                    let (id, _) = roots
+                    let (id, root) = roots
                         .iter()
                         .find(|(_, p)| key(path).starts_with(key(p)) && key(path) != key(p))
                         .ok_or_else(|| {
                             anyhow::anyhow!("Choose a subfolder of a monitored folder")
                         })?;
+                    let base = root.canonicalize()?;
+                    ensure!(
+                        key(&canonical).starts_with(key(&base))
+                            && key(&canonical) != key(&base)
+                            && path
+                                .ancestors()
+                                .take_while(|p| key(p) != key(root))
+                                .all(plain_dir),
+                        "Choose a regular subfolder without links"
+                    );
+                    for other in self.exclusions()? {
+                        ensure!(key(&other) != key(path), "Subfolder already excluded");
+                        ensure!(
+                            !overlaps(path, &other),
+                            "This rule overlaps an excluded folder. Include it first."
+                        );
+                    }
                     let tx = self.db.transaction()?;
                     tx.execute(
                         "INSERT INTO exclusions(root,path) VALUES(?1,?2)",
@@ -488,10 +520,16 @@ fn preview(f: fs::File, path: &Path) -> Result<(image::DynamicImage, u32, u32)> 
 impl Library {
     // Take one metadata snapshot for the burst, then wait once for all changed files.
     pub fn scan(&mut self) -> Result<bool> {
+        self.scan_root(None)
+    }
+    pub fn scan_root(&mut self, target: Option<i64>) -> Result<bool> {
         let excluded = self.exclusions()?;
         let mut files = vec![];
         let mut availability = vec![];
         for (id, path) in self.roots()? {
+            if target.is_some_and(|v| v != id) {
+                continue;
+            }
             let start = files.len();
             let ok = plain_dir(&path)
                 && enumerate(id, &path, &excluded, &mut files).is_ok()
@@ -545,7 +583,7 @@ impl Library {
             let mut id = existing;
             if id.is_none() && !identity.is_empty() {
                 // Never steal an extant hard link, a copy or a record on an offline volume.
-                let previous:Option<(i64,String)>=tx.query_row("SELECT id,path FROM shots WHERE identity=?1 AND root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen LIMIT 1",[&identity],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+                let previous:Option<(i64,String)>=tx.query_row("SELECT id,path FROM shots WHERE identity=?1 AND (?2 IS NULL OR root=?2) AND root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen LIMIT 1",params![&identity,target],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
                 if let Some((old, name)) = previous
                     && (key(Path::new(&name)) == key(&file.path)
                         || matches!(Path::new(&name).try_exists(), Ok(false)))
@@ -583,7 +621,7 @@ impl Library {
         // A locked rename target has no readable file ID yet. Keep its former row
         // until the next complete pass so favorite metadata survives the move.
         if !retry {
-            tx.execute("DELETE FROM shots WHERE root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen",[])?;
+            tx.execute("DELETE FROM shots WHERE (?1 IS NULL OR root=?1) AND root IN (SELECT id FROM roots WHERE offline=0) AND id NOT IN seen",[target])?;
         }
         tx.commit()?;
         self.clean()?;
