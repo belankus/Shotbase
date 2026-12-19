@@ -17,6 +17,7 @@ public sealed partial class Gallery : Window
                 && Enum.IsDefined(theme)) Root.RequestedTheme=theme;
         }
         catch(IOException) { }
+        InitializeSettings();
         StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
@@ -33,8 +34,8 @@ public sealed partial class Gallery : Window
     {
         try { Startup.Enabled=StartupChoice.IsChecked==true; }
         catch(Exception ex) {
-            StartupChoice.IsChecked=false;
-            Status.Text="Could not change login startup. "+ex.Message;
+            StartupChoice.IsChecked=Startup.Enabled;
+            ReportError("Could not change login startup. "+ex.Message);
         }
     }
 
@@ -48,16 +49,8 @@ public sealed partial class Gallery : Window
             Directory.CreateDirectory(Agent.Home);
             File.WriteAllText(ThemeFile,Root.RequestedTheme.ToString());
         }
-        catch(Exception ex) { Status.Text="Could not save theme. "+ex.Message; }
+        catch(Exception ex) { ReportError("Could not save theme. "+ex.Message); }
     }
-
-    internal void Settings()
-    {
-        if (Viewer.Visibility==Visibility.Visible) ClosePreview();
-        Preferences.Visibility=Visibility.Visible;
-    }
-    void ToggleSettings(object sender,RoutedEventArgs e) =>
-        Preferences.Visibility=Preferences.Visibility==Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
     internal void Rescan() => _ = Load("library.snapshot");
 
@@ -92,6 +85,7 @@ public sealed partial class Gallery : Window
         try
         {
             var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
+            SettingsMessage.Visibility=Visibility.Collapsed;
             ShowFolders(data);
             SetLibrary(data);
 #if BENCHMARK
@@ -102,12 +96,12 @@ public sealed partial class Gallery : Window
         }
         catch(LibraryException ex)
         {
-            Status.Text=ex.Message;
+            ReportError(ex.Message);
             if (Viewer.Visibility==Visibility.Visible) Notice.Text=ex.Message;
         }
         catch(Exception ex)
         {
-            Status.Text="Gallery unavailable. Reconnect to retry. "+ex.Message;
+            ReportError("Gallery unavailable. Reconnect to retry. "+ex.Message);
             Reload.Content="Reconnect";
         }
         finally {
@@ -128,7 +122,7 @@ public sealed partial class Gallery : Window
         agent.Exited += (source,_) => queue.TryEnqueue(() =>
         {
             if (source!=agent || !Reload.IsEnabled) return;
-            Status.Text="Agent disconnected. Reconnect to resume.";
+            ReportError("Agent disconnected. Reconnect to resume.");
             Reload.Content="Reconnect";
         });
         agent.EnableRaisingEvents=true;

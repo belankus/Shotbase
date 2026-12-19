@@ -62,6 +62,8 @@ public static class PickerNative {
  Click-Control 'Remove' $true
  Wait-Check 'Removal dialog again' {(Get-Elements | ForEach-Object {$_.Current.Name}) -contains 'Remove folder?'}
  Click-Control 'Remove'
+ Wait-Check 'Folder removed from Settings' {(Get-Elements | ForEach-Object {$_.Current.Name}) -notcontains $folder.FullName}
+ Click-Control 'Back to gallery'
  Assert-Gallery '1 screenshot'
  if(!(Test-Path "$folder\Orchid.png")){throw 'Source removed'}
  'PASS original retained'

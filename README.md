@@ -81,7 +81,9 @@ Click a tile or press **Enter** to preview. Use **Left** and **Right** to naviga
 
 ## System tray
 
-Closing the gallery leaves the agent running. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. **Settings** lets you choose the app theme. The tray icon follows the system taskbar theme.
+Open **Settings** at the bottom of the sidebar, from the tray, or with Alt+S. Back or Esc returns to the same gallery page, filters and scroll position.
+
+By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. The tray icon follows the system taskbar theme.
 
 **Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
 
@@ -99,6 +101,7 @@ pwsh -NoProfile -File tests/M13.ps1
 pwsh -NoProfile -File tests/M14.ps1
 pwsh -NoProfile -File tests/M2.ps1
 pwsh -NoProfile -File tests/M3.ps1
+pwsh -NoProfile -File tests/M31.ps1
 pwsh -NoProfile -File tests/T05.ps1
 pwsh -NoProfile -File tests/T052.ps1
 ```

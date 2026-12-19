@@ -4,9 +4,22 @@
  <Grid x:Name="Root" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <Grid.Resources>
    <CollectionViewSource x:Key="TimelineView" IsSourceGrouped="True" ItemsPath="Items"/>
+   <Style x:Key="SettingsCard" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="16"/>
+    <Setter Property="CornerRadius" Value="8"/>
+   </Style>
+   <Style x:Key="HelpText" TargetType="TextBlock">
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+   </Style>
   </Grid.Resources>
-  <Grid x:Name="LibraryPane" Padding="20,14,20,10" RowSpacing="10">
+  <Grid x:Name="LibraryPane" KeyboardAcceleratorPlacementMode="Hidden" Padding="20,14,20,10" RowSpacing="10">
    <Grid.KeyboardAccelerators>
+    <KeyboardAccelerator Key="S" Modifiers="Menu" Invoked="SettingsKey"/>
+    <KeyboardAccelerator Key="Escape" Invoked="SettingsEscape"/>
     <KeyboardAccelerator Key="F5" Invoked="RefreshKey"/>
     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchKey"/>
    </Grid.KeyboardAccelerators>
@@ -19,31 +32,11 @@
      <Image x:Name="Brand" Source="ms-appx:///Assets/shotbase.png" Width="34" Height="34" AutomationProperties.Name="Shotbase logo"/>
      <TextBlock Text="Shotbase" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"/>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+    <StackPanel x:Name="GalleryActions" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
      <Button Content="Add folder" Click="AddFolder" AccessKey="A" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Index PNG and JPEG files, including subfolders"/>
-     <Button Click="ToggleSettings" AccessKey="S" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings"><FontIcon Glyph="&#xE713;" FontSize="16"/></Button>
     </StackPanel>
    </Grid>
-   <StackPanel Grid.Row="1" Spacing="4">
-   <ScrollViewer x:Name="Preferences" Visibility="Collapsed" MaxHeight="220" Margin="0,0,0,8">
-   <StackPanel Spacing="6">
-    <TextBlock Text="Settings" Style="{StaticResource SubtitleTextBlockStyle}"/>
-    <ComboBox Header="App theme" x:Name="ThemeChoice" SelectionChanged="ThemeChanged">
-     <ComboBoxItem Content="Use system setting"/>
-     <ComboBoxItem Content="Light"/>
-     <ComboBoxItem Content="Dark"/>
-    </ComboBox>
-    <TextBlock Text="Closing the gallery keeps Shotbase in the system tray. Use Quit Shotbase to exit." TextWrapping="Wrap"/>
-    <TextBlock Text="Screenshot folders" FontWeight="SemiBold"/>
-    <TextBlock Text="All PNG and JPEG files in these folders and their subfolders are indexed locally." TextWrapping="Wrap"/>
-    <StackPanel x:Name="Folders" Spacing="6"/>
-    <Button Content="Exclude subfolder" Click="ExcludeFolder"/>
-    <StackPanel x:Name="Exclusions" Spacing="6"/>
-    <CheckBox x:Name="StartupChoice" Content="Start Shotbase in the tray when I sign in" Click="StartupChanged"/>
-    <Button x:Name="ContextButton" Content="Application context" Click="ContextSettings"/>
-   </StackPanel>
-   </ScrollViewer>
-
+   <StackPanel x:Name="GalleryHeader" Grid.Row="1" Spacing="4">
     <Grid ColumnSpacing="8">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Button Click="ToggleSidebar" AutomationProperties.Name="Toggle sidebar" ToolTipService.ToolTip="Toggle sidebar"><FontIcon Glyph="&#xE700;" FontSize="16"/></Button>
@@ -64,7 +57,9 @@
    </StackPanel>
    <SplitView x:Name="Navigation" Grid.Row="2" OpenPaneLength="194" DisplayMode="Inline" PaneBackground="{ThemeResource CardBackgroundFillColorDefaultBrush}">
     <SplitView.Pane>
-     <ScrollViewer Padding="8" VerticalScrollBarVisibility="Auto">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <ScrollViewer Padding="8" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="5">
        <Button x:Name="AllButton" Click="AllClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="All screenshots">
         <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xECA5;" FontSize="16"/><TextBlock Text="All screenshots"/></StackPanel>
@@ -78,9 +73,16 @@
        <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="New collection" HorizontalAlignment="Stretch"/>
        <Button x:Name="DeleteAlbum" Click="DeleteClick" Content="Delete collection" Visibility="Collapsed" HorizontalAlignment="Stretch"/>
       </StackPanel>
-     </ScrollViewer>
+      </ScrollViewer>
+      <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="8">
+       <Button x:Name="SettingsButton" Click="OpenSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings (Alt+S)">
+        <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="16"/><TextBlock Text="Settings"/></StackPanel>
+       </Button>
+      </Border>
+     </Grid>
     </SplitView.Pane>
     <Grid>
+     <Grid x:Name="GalleryBody">
     <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <GridView x:Name="Shots" SelectionMode="None" IsItemClickEnabled="True"
       ItemsSource="{Binding Source={StaticResource TimelineView}}" ItemClick="OpenShot"
@@ -95,7 +97,7 @@
         <Border Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Padding="0,10,0,8">
          <StackPanel Orientation="Horizontal" Spacing="10">
           <TextBlock Text="{x:Bind Label}" FontSize="16" FontWeight="SemiBold"/>
-          <TextBlock Text="{x:Bind CountText}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+          <TextBlock Text="{x:Bind CountText}" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
          </StackPanel>
         </Border>
        </DataTemplate>
@@ -133,6 +135,88 @@
      <TextBlock x:Name="PageLabel" VerticalAlignment="Center"/>
      <Button Content="Next" AutomationProperties.Name="Next page" Click="PageForward" x:Name="PageNext"/>
     </StackPanel>
+     </Grid>
+     <Grid x:Name="Preferences" Visibility="Collapsed" Padding="14,0,0,0" RowSpacing="10">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+       <Button x:Name="SettingsMenu" Click="ToggleSidebar" AutomationProperties.Name="Toggle sidebar" ToolTipService.ToolTip="Toggle sidebar"><FontIcon Glyph="&#xE700;" FontSize="16"/></Button>
+       <Button x:Name="SettingsBack" Click="BackToLibrary" AutomationProperties.Name="Back to gallery" ToolTipService.ToolTip="Back to gallery (Esc)"><FontIcon Glyph="&#xE72B;" FontSize="16"/></Button>
+       <TextBlock Text="Settings" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
+      </StackPanel>
+      <TextBlock Grid.Row="1" x:Name="SettingsMessage" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+      <ScrollViewer Grid.Row="2" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+       <StackPanel Spacing="12" Padding="0,0,14,12" MaxWidth="820" HorizontalAlignment="Stretch">
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE790;" FontSize="16"/>
+           <TextBlock Text="Appearance" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <ComboBox Header="App theme" x:Name="ThemeChoice" AutomationProperties.Name="App theme" SelectionChanged="ThemeChanged" MinWidth="180">
+           <ComboBoxItem Content="Use system setting"/>
+           <ComboBoxItem Content="Light"/>
+           <ComboBoxItem Content="Dark"/>
+          </ComboBox>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE713;" FontSize="16"/>
+           <TextBlock Text="General" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <CheckBox x:Name="StartupChoice" Content="Start Shotbase in the tray when I sign in" Click="StartupChanged"/>
+          <CheckBox x:Name="BackgroundChoice" Content="Keep running in the background" Click="BackgroundChanged"/>
+          <TextBlock x:Name="BackgroundHint" Style="{StaticResource HelpText}"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+           <TextBlock Text="Screenshot folders" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <TextBlock Text="All PNG and JPEG files in these folders and their subfolders are indexed locally." Style="{StaticResource HelpText}"/>
+          <StackPanel x:Name="Folders" Spacing="8"/>
+          <Button Content="Add folder" Click="AddFolder" AccessKey="A"/>
+          <TextBlock Text="Excluded subfolders" FontWeight="SemiBold" Margin="0,6,0,0"/>
+          <StackPanel x:Name="Exclusions" Spacing="8"/>
+          <Button Content="Exclude subfolder" Click="ExcludeFolder"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE7F4;" FontSize="16"/>
+           <TextBlock Text="Application context" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <TextBlock Text="Estimate the source app for new screenshots. Manage detection and excluded apps." Style="{StaticResource HelpText}"/>
+          <Button x:Name="ContextButton" Content="Application context" Click="ContextSettings"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE72E;" FontSize="16"/>
+           <TextBlock Text="Privacy" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <TextBlock Text="Your index and thumbnails stay on this device. Shotbase does not save window titles, clipboard contents or pointer coordinates. Pause clears temporary app context." Style="{StaticResource HelpText}"/>
+          <TextBlock Text="Removing a folder keeps the original files. Older database backups may still contain file paths." Style="{StaticResource HelpText}"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE946;" FontSize="16"/>
+           <TextBlock Text="About" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <TextBlock x:Name="VersionText" IsTextSelectionEnabled="True"/>
+          <TextBlock Text="MIT License · © 2026 Shotbase contributors" Style="{StaticResource HelpText}"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </ScrollViewer>
+     </Grid>
     </Grid>
    </SplitView>
    <Grid Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="0,8,0,0">
@@ -140,7 +224,7 @@
     <Button x:Name="PauseButton" HorizontalAlignment="Right" Click="TogglePause" Content="Pause"/>
    </Grid>
   </Grid>
-  <Grid x:Name="Viewer" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Padding="16" RowSpacing="12" TabFocusNavigation="Cycle">
+  <Grid x:Name="Viewer" KeyboardAcceleratorPlacementMode="Hidden" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" Padding="16" RowSpacing="12" TabFocusNavigation="Cycle">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid.KeyboardAccelerators>
     <KeyboardAccelerator Key="Escape" Invoked="PreviewKey"/>

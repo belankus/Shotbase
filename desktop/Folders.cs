@@ -29,7 +29,7 @@ public sealed partial class Gallery
             if (await dialog.ShowAsync()==ContentDialogResult.Primary)
                 await Load(exclude?"exclusions.add":"roots.add", new {path=folder.Path});
         }
-        catch (Exception ex) { Status.Text="Could not choose folder. "+ex.Message; }
+        catch (Exception ex) { ReportError("Could not choose folder. "+ex.Message); }
     }
 
     async void TogglePause(object sender,RoutedEventArgs e)

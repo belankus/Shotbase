@@ -23,6 +23,12 @@ static class Agent
     static extern bool PostMessage(IntPtr window,uint message,IntPtr w,IntPtr l);
 
     // A long scan may own the pipe. Use the tray thread for out-of-band pause.
+    internal static void QuitTray()
+    {
+        var hwnd=FindWindow("Shotbase.Tray",Pipe);
+        if(hwnd!=IntPtr.Zero)PostMessage(hwnd,0x111,5,0);
+    }
+
     internal static bool InterruptScan()
     {
         var hwnd=FindWindow("Shotbase.Tray",Pipe);

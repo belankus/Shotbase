@@ -39,7 +39,7 @@ public sealed partial class Gallery
         LibraryPane.Opacity=0;
         detailsOpen=false;
         LayoutViewer();
-        Back.Focus(FocusState.Keyboard);
+        Back.Focus(FocusState.Programmatic);
         Display(ordered.IndexOf(shot));
     }
 
@@ -115,15 +115,15 @@ public sealed partial class Gallery
         LibraryPane.IsHitTestVisible=true;
         if(regroup) UpdateTimeline(latest);
         var source=ordered.FirstOrDefault(x=>x.Entry.Id==origin);
-        if(source==null){Shots.Focus(FocusState.Keyboard);return;}
+        if(source==null){Shots.Focus(FocusState.Programmatic);return;}
         var scroll=Scroller(Shots);
         var savedOffset=offset;
         restoring=true;
         if(Shots.ContainerFromItem(source)==null) Shots.ScrollIntoView(source);
         Shots.UpdateLayout();
         if(Shots.ContainerFromItem(source) is GridViewItem tile)
-            tile.Focus(FocusState.Keyboard);
-        else Shots.Focus(FocusState.Keyboard);
+            tile.Focus(FocusState.Programmatic);
+        else Shots.Focus(FocusState.Programmatic);
         // Focus schedules a BringIntoView on the following layout pass. Keep
         // the exact viewport instead of aligning the focused tile to the top.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,()=>

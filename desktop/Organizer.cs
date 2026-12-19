@@ -27,6 +27,9 @@ public sealed partial class Gallery
             bool inline=Root.ActualWidth>=740;
             if(wide==inline)return;
             wide=inline;
+            SettingsMenu.Visibility=inline?Visibility.Collapsed:Visibility.Visible;
+            Preferences.Padding=new Thickness(inline?18:0,0,0,0);
+            if(InSettings)restorePane=inline;
             Navigation.DisplayMode=inline?SplitViewDisplayMode.Inline:SplitViewDisplayMode.Overlay;
             Navigation.IsPaneOpen=inline;
         };
@@ -35,7 +38,7 @@ public sealed partial class Gallery
     void ToggleSidebar(object sender,RoutedEventArgs e) => Navigation.IsPaneOpen=!Navigation.IsPaneOpen;
     void SearchKey(KeyboardAccelerator sender,KeyboardAcceleratorInvokedEventArgs args)
     {
-        if(Viewer.Visibility==Visibility.Visible)return;
+        if(InSettings || Viewer.Visibility==Visibility.Visible)return;
         args.Handled=true;
         Search.Focus(FocusState.Keyboard);
         Search.SelectAll();
@@ -48,6 +51,7 @@ public sealed partial class Gallery
     void AppChanged(object sender,SelectionChangedEventArgs args)
     {
         if(resetting || Shots==null)return;
+        LeaveSettings(false);
         selectedApp=AppFilter.SelectedIndex>0?(string)AppFilter.SelectedItem:null;
         Refilter();
     }
@@ -119,8 +123,10 @@ public sealed partial class Gallery
         LibraryTitle.Text=selected?.Name??(filter==Stars?"Favorites":"All screenshots");
         ToolTipService.SetToolTip(LibraryTitle,LibraryTitle.Text);
         var accent=(Style)Application.Current.Resources["AccentButtonStyle"];
-        AllButton.Style=filter==All?accent:null;
-        FavoritesButton.Style=filter==Stars?accent:null;
+        SettingsButton.Style=InSettings?accent:null;
+        AutomationProperties.SetItemStatus(SettingsButton,InSettings?"Current page":"");
+        AllButton.Style=!InSettings && filter==All?accent:null;
+        FavoritesButton.Style=!InSettings && filter==Stars?accent:null;
         DeleteAlbum.Visibility=selected==null?Visibility.Collapsed:Visibility.Visible;
         AlbumLinks.Children.Clear();
         foreach(var album in albums)
@@ -128,7 +134,7 @@ public sealed partial class Gallery
             var link=new Button {
                 HorizontalAlignment=HorizontalAlignment.Stretch,
                 HorizontalContentAlignment=HorizontalAlignment.Left,
-                Style=album.Id==filter?accent:null,
+                Style=!InSettings && album.Id==filter?accent:null,
                 Content=new TextBlock { Text=album.Name,TextTrimming=TextTrimming.CharacterEllipsis }
             };
             AutomationProperties.SetName(link,album.Name);
@@ -169,6 +175,8 @@ public sealed partial class Gallery
 
     void SelectFilter(long id)
     {
+        if(InSettings && filter==id){LeaveSettings();return;}
+        LeaveSettings(false);
         filter=id;
         if(wide==false)Navigation.IsPaneOpen=false;
         UpdateSidebar();
