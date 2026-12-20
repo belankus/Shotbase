@@ -1,182 +1,23 @@
-# <img src="assets/shotbase.svg" width="40" alt=""> Shotbase
+![Shotbase — Screenshot organizer for Windows 11](assets/banner.png)
 
-Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
+Organize screenshots locally on **Windows 11 x64**. Shotbase watches your folders and adds new PNG and JPEG images to a searchable gallery.
 
-## v0.1.2 preview 3
+![Shotbase in dark mode with nine demo screenshots grouped by date and icons for Edge, File Explorer and VS Code](assets/gallery.png)
 
-Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The default preview build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
+## Get started
 
-The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates a Start Menu shortcut. Select **Open Shotbase after installation** to launch immediately. Uninstall from Windows Settings → Apps or reopen the same MSI. By default, the index, cache, backups and preferences remain in %LOCALAPPDATA%/Shotbase. In the interactive uninstall dialog, opt in to clear those files only if you no longer need collections, favorites and labels. The Inbox and original screenshots stay on disk. For unattended deployment the optional properties are LAUNCHSHOTBASE=1 on install and REMOVEUSERDATA=1 on uninstall. Leave both unset for a silent install without launching and an uninstall that keeps data. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
+1. [Download Shotbase](https://github.com/belankus/Shotbase/releases). Choose the **MSI** installer or extract the entire **portable ZIP**.
+2. The v0.1.2 preview 3 build is unsigned by default. Before opening it, use PowerShell’s `Get-FileHash` to compare the download with `SHA256SUMS.txt`.
+3. Open Shotbase and press **Alt+S** to review the folders it watches.
 
-**Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
+## Find and organize screenshots
 
-## Build and run
+- Press **Ctrl+F** to search by filename or app label. Text inside images isn’t searchable yet.
+- Mark favorites and group related screenshots into collections.
+- Press **F5** to rescan your folders. Double-click the tray icon to reopen the gallery.
 
-Tested on Windows 11 x64 with Visual Studio Community 2026, MSVC 14.52, Windows SDK 10.0.26100.0, Rust and Cargo 1.100.1 (stable MSVC), .NET SDK 11.0.101 and Windows App SDK 1.8.260921001. Install the C++ desktop and WinUI C# tools. The first build needs Cargo and NuGet access.
+Both versions share the same local library. Back it up before upgrading and keep original screenshots outside the program folder.
 
-Use a short checkout path such as `C:\src\Shotbase`. Deep paths may prevent WinUI from copying generated MsixContent dependencies.
+[Full guide](GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 
-From the repository root in PowerShell 7:
-
-```powershell
-cargo build --locked --manifest-path engine/Cargo.toml
-dotnet build desktop/Shotbase.slnx -p:Platform=x64
-& (Get-Item desktop/bin/x64/Debug/*/win-x64/Shotbase.exe).FullName
-```
-
-Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox or **Add folder** to monitor an existing screenshot directory. Confirm the folder to include PNG and JPEG files in all its subfolders. The agent rejects overlapping roots and skips reparse points. Changes appear without pressing F5.
-
-Under **Settings → Screenshot folders**, expand a monitored folder to browse its subfolders. Shotbase reads each branch when opened. The numbers include indexed screenshots in descendant folders. A check means the entire branch is monitored. A dash means some subfolders are excluded. An empty box excludes the entire branch.
-
-Use **Space** on a focused checkbox to change the rule. Review the number of affected screenshots before confirming. Checking a partially monitored folder offers to include all its excluded descendants. Excluding a folder removes previews, favorites, labels and collection membership from the active library even while paused. The original files stay on disk. Including it again indexes the files when monitoring resumes, without restoring old metadata.
-
-Use the **…** menu on a root to open it in Explorer, rescan just that root, expand or collapse all branches, or remove it from the library. Removing a root clears its index and exclusions. While a drive is offline, its cached entries remain available and browsing is disabled. Shotbase automatically checks for reconnection. **Retry** checks immediately.
-
-The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db library.v3.backup.db or library.v4.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
-
-## Search and organize
-
-Press **Ctrl+F** in the gallery to search filenames and app labels. Every word must occur in either field, in any order and without regard to case. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
-
-The **Apps** sidebar ranks the five most frequent identified sources across the library. Select **Show all** to expand the list. **Applications** beside the search field includes Unknown. Both controls set the same filter. Click the **Apps** or **Collections** heading to collapse that section. App icons come from locally registered programs when available, with initials as a fallback.
-
-Use the gallery slider to adjust thumbnail size. Shotbase remembers it in the current profile. Each tile shows the app and local time. Hover or focus a tile to see its filename and quick actions. Choose the star to toggle a favorite, **Copy** to copy the original image, or **More** for preview and folder actions. Press **F10** on a focused tile to open that menu.
-
-Open a screenshot and use **Add favorite** or select any number of collections in the inspector. On a narrow window, select **Details** first. Creating a collection from the inspector adds the current screenshot to it. Creating one from the sidebar starts it empty. Select a collection in the sidebar to delete it. Deleting a collection leaves other memberships, favorites and original files intact. Removing a folder or excluding a subfolder removes the associated index entries and their organization metadata.
-
-## Application icons
-
-Open **Edit app** and search by name, executable or Windows App ID. Choose an app to use its icon for every screenshot with that label. You can change the label before saving. Choose **Use automatic icon** to remove the override. Automatic matching uses the App ID, executable aliases and unique names. Ambiguous matches show initials. Icons never assign a source to an Unknown screenshot.
-
-While the gallery is open, Shotbase reads Windows AppsFolder and App Paths in the background on launch and every 30 minutes. Use **Settings → Application context → Refresh app icons** to rescan and request fresh icons as needed. This works even when source estimation is off. The local catalog stores app IDs, display names, executable filenames and label overrides in catalog.db. Icons are cached on demand under icons/ at 16, 24, 32 or 48 pixels. Shotbase does not upload this inventory. Apps without a usable identifier may be absent.
-
-Removed apps disappear from the picker. Referenced apps and manual mappings retain their cached icons. The MSI's optional data cleanup also clears the catalog and generated icons. Default uninstall preserves them.
-
-## Application context (experimental)
-
-Use **Applications** to narrow a search, collection or favorites. In the inspector, **Edit app** assigns a manual label and **Clear app** records an explicit Unknown. Both survive rescans.
-
-Estimates are off by default. Under **Settings → Application context**, choose **Estimate source apps**, enter any excluded executable names separated by commas, and save. Exclusions affect future estimates only. Images are still indexed unless their folder is excluded.
-
-When enabled, the agent samples the active app, its window geometry and the top-level window under the pointer every 150 ms. It checks for **Win + Shift + S** and the Snipping Tool overlay without registering a hotkey. Keep focus steady for about a second. To capture another visible window, point at it before pressing the shortcut and hold the pointer there for about half a second. Shotbase uses the preceding 750 ms to identify a stable source. It keeps this candidate for up to 15 seconds, with up to two seconds after the overlay closes. Escape during capture discards the candidate. Without a capture signal, it checks five seconds of focus history at file creation.
-
-Pause or changing context settings clears the buffer. Pending file matches expire after nine seconds. The index stores a label, its source and an evidence code for new estimates or an explanation for Unknown results. The inspector explains why the agent could not estimate a source. Older Unknown entries have no recorded reason. No window titles, keystroke history, clipboard contents or focus history are saved.
-
-The inspector reports **High** confidence when focus and three consecutive pointer samples agree, **Medium** for an active-window fallback or a full-screen estimate, and **Low** when a capture signal and a stable pointer suggest a different window. These levels are heuristics. Shotbase does not know the selection coordinates. It never stores pointer coordinates.
-
-A crop can exceed window bounds. An exact match to any monitor or the virtual desktop uses the active app. Without a capture signal, an image at least twice the width or height of the window is treated as a possible composite unless it matches a display. Recent focus switches, excluded apps and old imports can still produce Unknown. Use **Edit app** to correct a label.
-
-## Region attribution experiment (M2.3)
-
-The gallery still uses hybrid estimates. A PNG's dimensions do not identify the selected desktop rectangle. The separate Rust example evaluates explicit selection coordinates and opaque window frames in physical pixels. It does not monitor the desktop or write labels to the library.
-
-Run from the repository root with PowerShell 7 on Windows. The last two commands need an extended desktop. Replace 1920 with the secondary monitor's physical X origin and add `-CanvasOffsetY` if it is vertically offset.
-
-```powershell
-cargo test --locked --manifest-path engine/Cargo.toml --all-targets
-cargo build --locked --manifest-path engine/Cargo.toml --example region
-pwsh -NoProfile -File tests/T053.ps1 -RequireExtended
-pwsh -NoProfile -File tests/T052.ps1 -CanvasOffsetX 1920
-```
-
-T053 moves two fixture windows, queries their visible frame bounds and tests known selections on each display and across their shared edge. T052 needs the Debug gallery build and temporarily moves the pointer. It uses a simulated capture overlay.
-
-The example reads one JSON object from stdin. Each rectangle is [left, top, right, bottom] with exclusive right and bottom edges. The drag may run in either direction. List visible windows from front to back and use a null app for a protected surface.
-
-```json
-{"drag":[0,0,400,100],"monitors":[[0,0,1920,1080]],"windows":[{"app":"Editor","rect":[0,0,200,100]},{"app":"Browser","rect":[0,0,400,100]}]}
-```
-
-This example returns `multiple` with 20,000 visible pixels per app. Each pixel counts once. The experiment recommends multiple apps when the second app covers at least 25% of the selection on real displays. Otherwise it recommends a single app at 70% coverage or higher, and Unknown below that. These are provisional thresholds. Exposed protected surfaces force Unknown. Desktop space counts toward the total, gaps between displays do not. Transparency and irregular window shapes are outside the model.
-
-## Gallery and timeline
-
-Screenshots are sorted newest first, with descending library ID breaking ties. Local calendar days determine **Today**, **Yesterday** and older date headings. The inspector labels estimates based on file creation time, falling back to modification time. A copied file may have a different creation date from the original capture.
-
-Click a tile or press **Enter** to preview. Use **Left** and **Right** to navigate and **Esc** to return to the original tile. On narrow windows, select **Details** to see the timestamp, dimensions and location. **Copy image** operates on the original file. If it is unavailable, the viewer shows the cached thumbnail instead.
-
-## System tray
-
-Open **Settings** at the bottom of the sidebar, from the tray, or with Alt+S. Back or Esc returns to the same gallery page, filters and scroll position.
-
-By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. A blue icon with a green check means **Active**. A muted gray icon with a pause badge means **Paused**.
-
-Click the monitoring indicator above **Settings** to pause or resume. The tray command **Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
-
-## Verification
-
-```powershell
-cargo fmt --manifest-path engine/Cargo.toml --all --check
-cargo test --locked --manifest-path engine/Cargo.toml
-cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings
-pwsh -NoProfile -File tests/M0.ps1
-pwsh -NoProfile -File tests/M11.ps1
-pwsh -NoProfile -File tests/M12.ps1
-pwsh -NoProfile -File tests/Picker.ps1
-pwsh -NoProfile -File tests/M13.ps1
-pwsh -NoProfile -File tests/M14.ps1
-pwsh -NoProfile -File tests/M2.ps1
-pwsh -NoProfile -File tests/M3.ps1
-pwsh -NoProfile -File tests/M31.ps1
-pwsh -NoProfile -File tests/M32.ps1
-pwsh -NoProfile -File tests/M33.ps1
-pwsh -NoProfile -File tests/Catalog.ps1
-pwsh -NoProfile -File tests/M35.ps1
-pwsh -NoProfile -File tests/M36.ps1
-pwsh -NoProfile -File tests/T05.ps1
-pwsh -NoProfile -File tests/T052.ps1
-```
-
-Catalog.ps1 checks deterministic matching and the MSI cleanup routine against synthetic data. M35 requires desktop Edge and a packaged app. It exercises the actual Shell catalog, PNG cache, manual mapping, restart and refresh on a separate test profile. Like other gallery tests, it leaves a local catalog under the ignored tests/.runs folder. Keep that folder private.
-
-M36 checks lazy expansion, keyboard access, tri-state selection, cancellation, inclusion while paused, per-folder rescan and original file integrity. Picker and M12 cover native folder selection, removal, offline drives and reconnect.
-
-M33 compares the Debug gallery, preview, Settings and expanded folder tree with 16 PNG references under `tests/visual/M33`. It uses a 1536 × 1024 client area in both themes and 680 × 920 fixtures at simulated 125% (light) and 200% (dark). Run on an interactive Windows desktop with the pointer away from the test window. Fixture dates and labels are fixed, and paths are anonymized for these Debug renders. The script captures only its own window. Actual renders are under the reported `tests/.runs` directory.
-
-A pixel counts as changed if any RGB channel differs by more than 32. The limits are 1% of the image and 8% of a 192 × 192 block. A synthetic patch verifies the comparison detects local changes. Fonts, system accents, installed app icons, and Windows versions can affect results. Inspect mismatches before using `-Record` to replace references for an intentional design change. Use `-RecordFolders` to update only the Settings and expanded folder references after reviewing layout changes. Use `-DesktopOnly` for a quick pass in the light desktop layout.
-
-T052 moves the cursor over overlapping test windows, simulates the overlay in an isolated Debug profile and restores the cursor on exit. Its images are synthetic. Monitor geometry tests include a simulated secondary display with negative coordinates.
-
-T05 uses four local WinForms test executables and renders only their own controls. Its controlled results do not measure Snipping Tool accuracy.
-
-For an optional live check, run `pwsh -NoProfile -File tests/SnippingTool.ps1 -AllowCapture` on an idle Windows desktop with rectangle mode and PNG autosave enabled. This opens a full-screen fixture and invokes the Windows shortcut. Windows can replace the clipboard and leave a test image in Screenshots. The test copies the new PNG to the isolated test inbox. It never adds your Screenshots folder to the test index.
-
-Run on an interactive Windows desktop and leave focus on the test windows. The script opens and closes gallery windows, stops only its own test agent and leaves isolated data under tests/.runs. It checks restart, file integrity, invalid input, thumbnail size, keyboard recovery and single-instance behavior. Debug builds emulate 125% and 200% layouts with a Viewbox at 544 and 340 effective pixels wide. Native monitor DPI switching is a separate manual check.
-
-The M1.1 suite also opens a temporary inbox in Explorer, checks tray commands and process lifetimes, and removes only its own test icon before simulating the TaskbarCreated broadcast. It does not restart Explorer.
-
-M12 creates a temporary drive mapping with SUBST pointed at test data and removes the mapping after the test. Picker exercises the Windows folder picker and both outcomes of the removal dialog.
-
-M32 checks app ranking, filters, sidebar sections, pause/resume, zoom persistence and quick actions. Pass `-TestClipboard` to also replace the Windows clipboard with a fixture image and verify its dimensions.
-
-M13 checks grouping across midnight and UTC offsets using a debug-only clock, then verifies the compact inspector, thumbnail virtualization and scroll/focus restoration. It does not change Windows date or time settings.
-
-M14 exercises multi-word search, filters, preview actions, persistence across restarts and two pages of equal timestamps. It compares SHA-256 hashes of the source files before and after organization.
-
-## Packaging and benchmarks
-
-For a signed build, run `pwsh -NoProfile -File packaging/Build.ps1 -Thumbprint $thumbprint -TimestampUrl $timestampUrl` with an authorized code signing certificate in CurrentUser/My and an HTTPS RFC 3161 endpoint. The Windows SDK x64 SignTool signs the gallery executable and DLL, Rust agent and MSI helper before packaging, then signs the MSI. The ZIP contains signed app files. Signing requires a valid timestamp and trusted signature. An invalid configuration stops the build. Signed outputs go to artifacts/signed-0.1.2-preview.3. Verify the final artifacts with `pwsh -NoProfile -File tests/Distribution.ps1 -Thumbprint $thumbprint`. Omit the thumbprint to check an unsigned build. Do not publish staging directories or test fixtures.
-
-Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Distribute only the contents of artifacts/release-0.1.2-preview.3 after verification. The embedded setup helper builds with the Windows .NET Framework 4.x compiler. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
-
-For T07, build the seed example and instrumented Release gallery. Use a fresh local NTFS directory. The 100,000-entry test creates 200,000 file links. Do not point these commands at a personal library.
-
-```powershell
-cargo build --release --locked --manifest-path engine/Cargo.toml
-cargo build --example seed --locked --manifest-path engine/Cargo.toml
-dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o artifacts/bench -p:ShotbaseBenchmark=true
-$root=(New-Item -ItemType Directory "tests/.runs/perf-$([guid]::NewGuid())" -Force).FullName
-foreach($n in 1000,10000,100000){ & engine/target/debug/examples/seed.exe "$root/$n" $n }
-pwsh -NoProfile -File tests/Benchmark.ps1 -Root $root
-pwsh -NoProfile -File tests/Idle.ps1 -Fixture "$root/10000" -BuildFolder artifacts/bench
-```
-
-Cold starts launch both processes against an existing index. Warm starts reopen the gallery with a live agent. Disk caches are not flushed. Search measures the rendering callback for the first matching realized tile, excluding async image decoding. The 30 exact-name queries are synthetic. Idle measures the agent alone for five minutes, with app context off. Private working set requires a recent Windows 11 build.
-
-## License
-
-MIT © 2026 Shotbase contributors. See [LICENSE](LICENSE), [contribution guidance](CONTRIBUTING.md) and [security reporting](SECURITY.md). Bundled dependencies retain their own licenses.
-
-## Prototype limits
-
-The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI receives the full metadata snapshot and displays pages of 60 results locally. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. OCR is planned. See shared/protocol for sample messages.
+[MIT License](LICENSE) © 2026 Bellawan Kusuma

@@ -1,6 +1,6 @@
 # Contributing to Shotbase
 
-Use Windows 11 x64 and the [build instructions](README.md#build-and-run). Work on a short-lived branch. Keep changes small enough to test independently.
+Use Windows 11 x64 and the [build instructions](GUIDE.md#build-and-run). Work on a short-lived branch. Keep changes small enough to test independently.
 
 ## Before opening a pull request
 
