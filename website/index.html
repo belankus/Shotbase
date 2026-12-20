@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shotbase — Screenshot organizer for Windows 11</title>
+<link rel="icon" href="shotbase.svg">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:40px}body{margin:0;color:#101932;font:16px 'Segoe UI',Arial,sans-serif}a{text-decoration:none;color:inherit}nav,footer,.bar,.actions,.brand,.btn,.row{display:flex;align-items:center}nav,footer,section{width:min(1120px,91%);margin:auto}nav,footer,.bar{justify-content:space-between}nav{height:84px;font-weight:500;font-size:15px}.brand{font:bold 24px Arial;letter-spacing:-1px;gap:6px}.brand img{width:36px}.row{gap:34px}.row a:hover,footer a:hover{color:#245bff}.btn{gap:10px;border-radius:12px;background:#141d34;color:white;padding:12px 20px;font-weight:600;justify-content:center}.btn:hover{filter:brightness(1.18);transform:translateY(-1px)}header{text-align:center;padding:62px 16px 0}.badge{display:inline-flex;align-items:center;gap:9px;background:#f3f7ff;border:1px solid #d4e2ff;color:#2855bc;font-size:13px;padding:7px 14px;border-radius:24px;font-weight:600}.badge:before{content:'';background:#3676ff;box-shadow:0 0 0 4px #deebff;width:7px;height:7px;border-radius:50%}h1{font:bold clamp(44px,6.25vw,92px)/1.02 Arial;letter-spacing:-.067em;margin:24px auto 20px}em{font:italic 1.08em/.99 Georgia;color:#285dff;letter-spacing:-.061em}p{line-height:1.62;color:#59657a}header p{max-width:570px;margin:auto;font-size:19px}.actions{justify-content:center;gap:14px;margin:28px auto 14px}.actions .btn{padding:16px 23px;background:linear-gradient(#407aff,#2056ed);box-shadow:0 5px 14px #204eff30,inset 0 1px 3px #ffffff75}.actions .secondary{background:white;color:#17223b;border:1px solid #d9dfeb;box-shadow:0 2px 4px #16263a09}small{color:#62728c}.stage{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(white 22%,#e2efff 70%,white)}canvas{position:absolute;bottom:0;left:0;width:100%;height:780px;z-index:-1}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile{min-width:0}.tile small{float:right}.art{aspect-ratio:1.6;border-radius:8px;margin-bottom:7px;position:relative;overflow:hidden;container-type:inline-size;background:#f7ebd9}.art:before{content:'● ● ●　　　　　　　' attr(data-name);display:block;font:3cqw Arial;padding:2cqw 4cqw;background:#ffffff85;color:#68738e}.art strong{position:absolute;left:7%;top:32%;font:bold 10cqw/.96 Arial;letter-spacing:-.06em;white-space:pre-line}.art:after{content:'';position:absolute;right:-8%;top:20%;width:54%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(ellipse at 25% 25%,#ffae54,#f04614 6%,#ae260a 8%);transform:rotate(-30deg) scaleX(.73)}.a1{background:#151c30;color:#87e2fa}.a1 strong{font:4cqw/1.6 monospace;top:19%;color:#bbb2ff}.a1:after{display:none}.a2{background:linear-gradient(140deg,#c9efff,#6065fc);color:white}.a2:after{background:repeating-linear-gradient(60deg,#1620ad,#4aaaff 8%,#fafaff 12%);border-radius:20% 60%;transform:rotate(30deg)}.a3{background:#164836;color:#e4ffa0}.a3:after{background:repeating-conic-gradient(#baff66 0 10deg,transparent 10deg 20deg)}.a4{background:#f6d5eb}.a4:after{filter:hue-rotate(245deg)}.a5{background:#ffcf42}.a5:after{background:repeating-radial-gradient(black,black 6%,transparent 7%,transparent 12%)}
+section{padding:60px 0;gap:32px}h2{grid-column:1/-1;font:bold 40px Arial;letter-spacing:-2px;margin:0}section b{color:#265bea}details{grid-column:1/-1;border-bottom:1px solid #dde4f0;padding-bottom:22px}summary{cursor:pointer;font-weight:600}details a{text-decoration:underline;color:#285dff}footer{padding:38px 0}
+@media(max-width:760px){nav .row,aside,.bar span:last-child{display:none}section{display:block}.actions{flex-direction:column}.actions a{width:255px}header{padding-top:34px}header p{font-size:16px}.tile{font-size:12px}section,details{padding:22px 0}h2{margin-bottom:25px;font-size:32px}nav .btn{padding:10px 14px}.brand{font-size:21px}canvas{height:900px}}
+</style><link rel="stylesheet" href="tour.css">
+<div class="stage">
+<nav><a class="brand" href="#"><img src="shotbase.svg" alt="">Shotbase</a><div class="row"><a href="#fitur">Features</a><a href="#demo">Demo</a><a href="#faq">FAQ</a></div><div class="nav-tools"><select id="language" aria-label="Language / Bahasa"><option value="en" lang="en">English</option><option value="id" lang="id">Indonesia</option></select><a class="btn" href="https://github.com/belankus/Shotbase">GitHub ↗</a></div></nav>
+<header>
+<a class="badge" href="https://github.com/belankus/Shotbase/releases/tag/v0.1.2-preview.3">v0.1.2 Preview 3</a>
+<h1>All your screenshots,<br><em>one gallery.</em></h1>
+<p>Shotbase automatically organizes your Windows 11 screenshots. Search, mark favorites, and build collections right on your PC.</p>
+<div class="actions"><a class="btn" href="https://github.com/belankus/Shotbase/releases/download/v0.1.2-preview.3/Shotbase-0.1.2-preview.3-x64.msi"><svg width="19" height="19" viewBox="0 0 19 19" fill="white"><path d="M0 0h9v9H0zm10 0h9v9h-9zM0 10h9v9H0zm10 0h9v9h-9z"/></svg>Download for Windows</a><a class="btn secondary" href="#demo">Explore the demo ↓</a></div>
+<small>Windows 11 x64 &nbsp; · &nbsp; <span>Free</span> &nbsp; · &nbsp; <span>Open source</span></small>
+</header>
+<canvas aria-hidden="true"></canvas>
+<article id="demo">
+<div class="tabs" aria-label="Shotbase views">
+<button data-page="gallery" aria-pressed="true">Gallery</button>
+<button data-page="preview">Image details</button>
+<button data-page="folders">Folders</button>
+<button data-page="settings">Settings</button>
+<button id="theme" aria-pressed="false">☾ Dark</button>
+<a id="full" target="_blank" rel="noopener" href="Light-100-gallery.png">Full size ↗</a>
+</div>
+<div class="screen">
+<img id="screen" src="Light-100-gallery.png" width="1536" height="1024" alt="Shotbase gallery with collections, app filters, and screenshots grouped by day">
+<div id="controls">
+<input type="search" id="query" aria-label="Search sample filenames or apps" placeholder="Search filenames and apps">
+<select id="apps" aria-label="Filter by app"><option value="">All apps</option></select>
+<div id="results" hidden></div>
+<button id="first" aria-label="Open details for Showcase-0.png"></button>
+<button id="settings" aria-label="View settings"></button>
+</div>
+<button id="back" hidden aria-label="Back to gallery"></button>
+</div>
+<p id="hint" aria-live="polite"></p>
+</article></div><section id="fitur"><h2>From folder to gallery</h2>
+<div><b>01</b><h3>Choose a folder</h3><p>Select Add folder to watch for new PNG and JPEG files. In Settings, uncheck any subfolders you want to skip.</p></div>
+<div><b>02</b><h3>Search with Ctrl + F</h3><p>Browse by day or search filenames and app labels. Narrow your results by app or search within Favorites.</p></div>
+<div><b>03</b><h3>Create collections</h3><p>Open an image to mark it as a favorite, change its app label, or add it to multiple collections. The original file stays in place.</p></div></section>
+<section id="faq"><h2>Frequently asked questions</h2>
+<details><summary>Does Shotbase upload my screenshots?</summary><p>Shotbase keeps its index and previews on your PC. This demo uses real Shotbase screenshots with sample data and never reads files on your device.</p></details>
+<details><summary>How does Shotbase identify apps?</summary><p>Use Edit app to label a screenshot manually. The experimental Estimate source apps setting can suggest an app for new screenshots. It is off by default and may make mistakes.</p></details><details><summary>How do I install Shotbase?</summary><p>Download the MSI for Windows 11 x64. Check the release notes for signing information. Before opening the file, compare the output of <code>Get-FileHash</code> in PowerShell with <a href="https://github.com/belankus/Shotbase/releases/download/v0.1.2-preview.3/SHA256SUMS.txt">SHA256SUMS.txt</a>. Run the MSI, then select Add folder in Shotbase.</p></details>
+<details><summary>Can I use Shotbase without installing it?</summary><p>Yes. Download the <a href="https://github.com/belankus/Shotbase/releases/download/v0.1.2-preview.3/Shotbase-0.1.2-preview.3-x64.zip">portable ZIP</a>, verify its hash as described above, then extract the entire archive before running Shotbase.exe.</p></details></section>
+<footer><a class="brand" href="#"><img src="shotbase.svg" alt="">Shotbase</a><a href="https://github.com/belankus/Shotbase/issues">Report an issue ↗</a></footer>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+function waves(){
+canvas.width=innerWidth*2;canvas.height=1560
+ctx.scale(canvas.width/1440,2)
+for(let i=0;i<155;i++){
+ctx.beginPath()
+ctx.moveTo(-10,55+i*1.8)
+ctx.bezierCurveTo(310,65+i*3,330,710-i,800,420+i)
+ctx.bezierCurveTo(1100,350+i,1230,130+i*3,1450,95+i*1.3)
+ctx.strokeStyle='hsla('+(198+i*.29)+',100%,60%,'+(.24+.5*Math.sin(i/154*Math.PI))+')'
+ctx.stroke()
+}}
+waves();window.onresize=waves
+</script><script src="translations.js"></script><script src="tour.js"></script></html>

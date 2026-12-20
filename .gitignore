@@ -5,3 +5,5 @@
 *.user
 /tests/.runs/
 /artifacts/
+
+.netlify/

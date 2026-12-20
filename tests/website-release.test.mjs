@@ -1,0 +1,26 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { renderRelease } from '../.github/website-release.mjs'
+
+const html = readFileSync(new URL('../website/index.html', import.meta.url), 'utf8')
+function fixture(version) {
+  const base = 'Shotbase-' + version + '-x64'
+  return { tag_name: 'v' + version, published_at: '2026-12-19T00:00:00Z', draft: false,
+    assets: [base + '.msi', base + '.zip', 'SHA256SUMS.txt'].map(name => ({name, state:'uploaded', size:1})) }
+}
+for (const version of ['0.2.0-preview.10', '1.0.0']) {
+  test(version, () => {
+    const release = fixture(version)
+    const page = renderRelease(html, release)
+    assert.ok(page.includes('/tag/v' + version + '">v' + version.replace('-preview.', ' Preview ') + '</a>'))
+    for (const {name} of release.assets) assert.ok(page.includes('/download/v' + version + '/' + name + '"'))
+    assert.equal(renderRelease(page, release), page)
+  })
+}
+test('reject drafts, unexpected tags and incomplete uploads', () => {
+  const release = fixture('1.0.0')
+  for (const change of [{draft:true}, {tag_name:'v1/invalid'}, {assets:release.assets.slice(1)}]) {
+    assert.throws(() => renderRelease(html, {...release, ...change}))
+  }
+})

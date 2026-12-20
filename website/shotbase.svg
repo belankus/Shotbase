@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+  <title>Shotbase — Layered S</title>
+  <defs>
+    <linearGradient id="top" x1="0" y1="0.8" x2="1" y2="0.2">
+      <stop stop-color="#5b48ff"/><stop offset=".52" stop-color="#339eff"/><stop offset="1" stop-color="#00edf9"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".4" y1=".15" x2=".56" y2=".92">
+      <stop stop-color="#141470"/><stop offset=".52" stop-color="#3837be"/><stop offset="1" stop-color="#164fbc"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1=".82" x2="1" y2=".18">
+      <stop stop-color="#582bff"/><stop offset=".52" stop-color="#4772ff"/><stop offset="1" stop-color="#10c4ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fold)" d="M55 151 L173 112 L259 152 Q276 159 276 179 L276 202 L158 210 L68 170 Q55 164 55 151Z"/>
+  <path fill="url(#top)" d="M55 152 V100 Q55 70 85 61 L243 17 Q275 8 275 42 V62 Q275 84 253 90Z"/>
+  <path fill="url(#base)" d="M44 277 V263 Q44 240 67 233 L269 166 Q276 164 276 179 V213 Q276 247 244 256 L79 302 Q44 312 44 277Z"/>
+</svg>

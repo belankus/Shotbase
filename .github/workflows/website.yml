@@ -1,0 +1,61 @@
+name: Publish website
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Publish preview"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: shotbase-production-website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'belankus/Shotbase' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Select the most recently published release, including previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e 'add | map(select(.draft == false and .published_at != null)) | max_by(.published_at, .id)' > "$RUNNER_TEMP/release.json"
+          node --test tests/website-release.test.mjs
+          node .github/website-release.mjs "$RUNNER_TEMP/release.json"
+      - name: Install Netlify CLI
+        run: npm install --prefix "$RUNNER_TEMP/netlify" --no-fund --no-audit netlify-cli@27.31.0
+      - name: Deploy static files to Shotbase
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 734695ef-d99a-47f7-b18f-a00f87640b68
+        run: |
+          set -euo pipefail
+          : "${NETLIFY_AUTH_TOKEN:?Set NETLIFY_AUTH_TOKEN in GitHub Actions secrets}"
+          "$RUNNER_TEMP/netlify/node_modules/.bin/netlify" deploy --prod --no-build --dir website --message "Shotbase website run $GITHUB_RUN_ID"
+      - name: Verify published website
+        run: |
+          set -euo pipefail
+          for file in index.html tour.js translations.js; do
+            path="$file"
+            if [[ "$file" == index.html ]]; then path=""; fi
+            for attempt in {1..6}; do
+              if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/live" &&
+                 cmp -s "website/$file" "$RUNNER_TEMP/live"; then break; fi
+              sleep 5
+            done
+            cmp "website/$file" "$RUNNER_TEMP/live"
+          done
