@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           persist-credentials: false
@@ -52,10 +52,14 @@ jobs:
           for file in index.html tour.js translations.js; do
             path="$file"
             if [[ "$file" == index.html ]]; then path=""; fi
+            echo "Checking $file"
             for attempt in {1..6}; do
-              if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID" -o "$RUNNER_TEMP/live" &&
-                 cmp -s "website/$file" "$RUNNER_TEMP/live"; then break; fi
+              if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID&try=$attempt" -o "$RUNNER_TEMP/live" &&
+                 node -e 'const read = path => require("fs").readFileSync(path,"utf8").replaceAll("\r\n","\n").trimEnd(); process.exitCode = Number(read(process.argv[1]) !== read(process.argv[2]))' "website/$file" "$RUNNER_TEMP/live"; then break; fi
+              if [[ "$attempt" == 6 ]]; then
+                diff -u "website/$file" "$RUNNER_TEMP/live" | head -c 1000 || true
+                exit 1
+              fi
               sleep 5
             done
-            cmp "website/$file" "$RUNNER_TEMP/live"
           done
