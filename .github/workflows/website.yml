@@ -54,8 +54,16 @@ jobs:
             if [[ "$file" == index.html ]]; then path=""; fi
             echo "Checking $file"
             for attempt in {1..6}; do
-              if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID&try=$attempt" -o "$RUNNER_TEMP/live" &&
-                 node -e 'const read = path => require("fs").readFileSync(path,"utf8").replaceAll("\r\n","\n").trimEnd(); process.exitCode = Number(read(process.argv[1]) !== read(process.argv[2]))' "website/$file" "$RUNNER_TEMP/live"; then break; fi
+              if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID&try=$attempt" -o "$RUNNER_TEMP/live"; then
+                # Netlify may append its public toolbar after the closing HTML tag.
+                if [[ "$file" == index.html ]]; then
+                  hud='<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="734695ef-d99a-47f7-b18f-a00f87640b68" data-app-host="app.netlify.com" data-account-tier="free"></script>'
+                  if [[ "$(tail -n 1 "$RUNNER_TEMP/live")" == "$hud" ]]; then
+                    sed -i '$d' "$RUNNER_TEMP/live"
+                  fi
+                fi
+                if cmp -s "website/$file" "$RUNNER_TEMP/live"; then break; fi
+              fi
               if [[ "$attempt" == 6 ]]; then
                 diff -u "website/$file" "$RUNNER_TEMP/live" | head -c 1000 || true
                 exit 1
