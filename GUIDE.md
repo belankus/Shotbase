@@ -2,7 +2,11 @@
 
 Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
 
-## v0.2.0
+## Folder indexing in v0.2.2
+
+After you confirm **Add folder**, Settings shows the folder while Shotbase counts PNG and JPEG files. During indexing, the counter and thin progress bar show how many files have been checked. In Gallery, select **Scanning** or **Indexing** above Settings to see details or pause monitoring. Closing the popup keeps indexing running. **Resume** starts a fresh pass over the interrupted folder. If a folder is unavailable, restore access and select **Retry**.
+
+## Installation
 
 The MSI adds desktop and Start menu shortcuts. On the final screen, clear **Open Shotbase after installation** before selecting **Finish** to keep the app closed.
 

@@ -29,13 +29,14 @@ public sealed partial class Gallery
                 PrimaryButtonText="Add folder", CloseButtonText="Cancel"
             };
             if (await dialog.ShowAsync()==ContentDialogResult.Primary)
-                await Load("roots.add", new {path=folder.Path});
+                await IndexFolder(folder.Path,true);
         }
         catch (Exception ex) { ReportError("Could not choose folder. "+ex.Message); }
     }
 
     async void TogglePause(object sender,RoutedEventArgs e)
     {
+        if(scanVisible){ScanFlyout.ShowAt(PauseButton);return;}
         if(!paused && !Reload.IsEnabled && Agent.InterruptScan()) return;
         PauseButton.IsEnabled=false;
         try { await Load("indexing.pause",new {paused=!paused}); }
@@ -45,14 +46,24 @@ public sealed partial class Gallery
     void ShowFolders(Listing listing)
     {
         paused=listing.Paused;
+        if(!paused && pauseRequested && !scanRunning)ClearScan();
+        if(!scanVisible)RestoreMonitoring();
+        Offline.Visibility=listing.Offline.Length==0?Visibility.Collapsed:Visibility.Visible;
+        Offline.Text="Folder unavailable · "+string.Join(", ", listing.Offline);
+        UpdateFolders(listing);
+    }
+
+    void RestoreMonitoring()
+    {
         Monitoring.Text=paused?"Paused":"Active";
         var action=paused?"Resume":"Pause";
         PauseButton.IsEnabled=true;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PauseButton,action);
         ToolTipService.SetToolTip(PauseButton,action+" monitoring");
         MonitorDot.Fill=new Microsoft.UI.Xaml.Media.SolidColorBrush(paused?Microsoft.UI.Colors.SlateGray:Microsoft.UI.Colors.MediumSeaGreen);
-        Offline.Visibility=listing.Offline.Length==0?Visibility.Collapsed:Visibility.Visible;
-        Offline.Text="Folder unavailable · "+string.Join(", ", listing.Offline);
+    }
+    void UpdateFolders(Listing listing)
+    {
         var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         foreach(var entry in listing.Items)
             for(var dir=Path.GetDirectoryName(entry.Path);dir!=null;dir=Path.GetDirectoryName(dir))
@@ -128,6 +139,8 @@ public sealed partial class Gallery
             note.FontSize=12;
             note.Visibility=Visibility.Collapsed;
             group.Children.Add(note);
+            group.Tag=root;
+            if(IsPending(root))group.Visibility=Visibility.Collapsed;
             Folders.Children.Add(group);
             bool Open()=>generation==folderGeneration && expandedFolders.Contains(root);
             var nodes=new Dictionary<TreeViewNode,string>();
@@ -226,7 +239,7 @@ public sealed partial class Gallery
                     ReportError("Could not open folder.");
             });
             Action("Rescan folder",!paused,async ()=>{
-                await Load("roots.scan",new {path=root});
+                await IndexFolder(root,false);
                 RenderFolders();
             });
             Action("Expand all",!offline,async ()=>{

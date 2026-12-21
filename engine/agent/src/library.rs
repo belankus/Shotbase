@@ -636,7 +636,11 @@ impl Library {
             )?;
         }
         let mut changed = vec![];
+        let total = files.len();
         for file in files {
+            if super::monitor::paused() {
+                return Ok(false);
+            }
             let old: Option<(i64, String, bool)> = tx
                 .query_row(
                     "SELECT id,stamp,valid FROM shots WHERE path=?1",
@@ -663,7 +667,9 @@ impl Library {
             thread::sleep(Duration::from_millis(160));
         }
         let mut retry = false;
-        for (file, existing) in changed {
+        let unchanged = total - changed.len();
+        for (index, (file, existing)) in changed.into_iter().enumerate() {
+            super::monitor::report(unchanged + index, total);
             if super::monitor::paused() {
                 return Ok(false);
             }
@@ -736,6 +742,7 @@ impl Library {
         if super::monitor::paused() {
             return Ok(false);
         }
+        super::monitor::report(total, total);
         // A locked rename target has no readable file ID yet. Keep its former row
         // until the next complete pass so favorite metadata survives the move.
         if !retry {

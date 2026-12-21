@@ -18,6 +18,7 @@ public sealed partial class Gallery : Window
         }
         catch(IOException) { }
         InitializeSettings();
+        InitializeScanProgress();
         InitializeOcr();
         StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
@@ -83,9 +84,9 @@ public sealed partial class Gallery : Window
 
     bool paused, pending;
     readonly System.Threading.SemaphoreSlim requests = new(1);
-    async Task Load(string method, object parameters=null)
+    async Task<bool> Load(string method, object parameters=null)
     {
-        if (method=="library.snapshot" && requests.CurrentCount==0) { pending=true; return; }
+        if (method=="library.snapshot" && requests.CurrentCount==0) { pending=true; return false; }
         await requests.WaitAsync();
         Reload.IsEnabled=false;
         Progress.Visibility=Visibility.Visible;
@@ -103,6 +104,7 @@ public sealed partial class Gallery : Window
             ReloadState(data.Offline.Length==0?"Refresh":"Retry");
             WatchAgent(pid);
             SearchLibraryReady();
+            return true;
         }
         catch(LibraryException ex)
         {
@@ -120,6 +122,7 @@ public sealed partial class Gallery : Window
             requests.Release();
             if(pending && requests.CurrentCount>0) {pending=false; Rescan();}
         }
+        return false;
     }
 
     System.Diagnostics.Process agent;

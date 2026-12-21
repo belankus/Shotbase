@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64")
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$ProgressTest,[switch]$RetryTest)
 . "$PSScriptRoot\M11.ps1" -BuildFolder $BuildFolder -TrayHelpersOnly
 # WinUI replaces the automation tree while a ContentDialog closes.
 function Get-PickerElements {
@@ -27,6 +27,9 @@ function Click-Control($label, $last=$false) {
 try {
  $folder=New-Item "$env:SHOTBASE_HOME-source" -ItemType Directory
  Copy-Item "$PSScriptRoot\fixtures\Orchid.png" $folder
+ if($ProgressTest){
+  foreach($i in 1..99){[IO.File]::Copy("$folder\Orchid.png","$folder\$i.png")}
+ }
  Copy-Item "$PSScriptRoot\fixtures\Alpine.png" $inbox
  Start-Gallery '1 screenshot'
  Find-Tray
@@ -69,8 +72,43 @@ public static class PickerNative {
  [void][PickerNative]::SendMessage($field,12,0,$folder.FullName)
  [void][TestWindow]::PostMessage($ok,245,0,0)
  Wait-Check 'Confirmation' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains 'Add screenshot folder?'}
+ if($RetryTest){
+  $source=$folder.FullName
+  [IO.Directory]::Move($source,"$source-offline")
+ }
  Click-Control 'Add folder'
- Assert-Gallery '2 screenshots'
+ if($RetryTest){
+  try{
+   Wait-Check 'Unavailable folder failed' {(Get-PickerElements).Current.Name -contains 'Failed details'}
+   Click-Control 'Failed details'
+   Wait-Check 'Retry offered' {(Get-PickerElements).Current.Name -contains 'Retry'}
+  }finally{[IO.Directory]::Move("$source-offline",$source)}
+  Click-Control 'Retry'
+ }
+ if($ProgressTest){
+  Wait-Check 'Gallery indexing with Reading library' {
+   $names=(Get-PickerElements).Current.Name
+   $names -contains 'Indexing details' -and $names -contains 'Reading library…'
+  }
+  Click-Control 'Indexing details'
+  Wait-Check 'Flyout counter' {(Get-PickerElements).Current.Name -like '* / 100 files*'}
+  Click-Control 'Pause'
+  Wait-Check 'Paused flyout' {(Get-PickerElements).Current.Name -contains 'Resume'}
+  Click-Control 'Resume'
+  Invoke-Tray 4
+  Wait-Check 'Pending folder with live counter' {
+   $names=(Get-PickerElements).Current.Name
+   $names -contains $folder.FullName -and $names -like 'Indexing* / 100'
+  }
+  Click-Control 'Back to gallery'
+  $deadline=[datetime]::UtcNow.AddSeconds(90)
+  do {
+   Start-Sleep -Milliseconds 500
+   $names=(Get-PickerElements).Current.Name
+   if([datetime]::UtcNow -gt $deadline){throw "Indexing did not finish: $names"}
+  }until($names -contains '101 screenshots' -and $names -contains 'Active')
+  'PASS monitoring restored with 101 screenshots'
+ }else{Assert-Gallery '2 screenshots'}
  Invoke-Tray 4
  Wait-Check 'Settings list' {(Get-PickerElements | ForEach-Object {$_.Current.Name}) -contains $folder.FullName}
  Click-Control "Folder actions for $($folder.Name)"

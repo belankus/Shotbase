@@ -42,9 +42,9 @@ jobs:
         run: ./tests/Distribution.ps1
       - name: Test per-user MSI lifecycle
         shell: powershell
-        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release-0.2.1/Shotbase-0.2.1-x64.msi -Image tests/fixtures/Alpine.png
+        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release-0.2.2/Shotbase-0.2.2-x64.msi -Image tests/fixtures/Alpine.png
       - uses: actions/upload-artifact@v4
         with:
           name: Shotbase-windows-x64
-          path: artifacts/release-0.2.1/
+          path: artifacts/release-0.2.2/
           if-no-files-found: error

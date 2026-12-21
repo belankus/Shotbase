@@ -126,7 +126,20 @@
       <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="8">
        <StackPanel Spacing="3">
        <Button x:Name="PauseButton" Style="{StaticResource NavButton}" Click="TogglePause" IsEnabled="False">
+        <FlyoutBase.AttachedFlyout>
+         <Flyout x:Name="ScanFlyout" Placement="TopEdgeAlignedLeft">
+          <StackPanel Width="264" Spacing="9">
+           <TextBlock x:Name="ScanTitle" FontWeight="SemiBold"/>
+           <TextBlock x:Name="ScanName" TextWrapping="Wrap"/>
+           <TextBlock x:Name="ScanPath" Style="{StaticResource HelpText}" TextWrapping="Wrap"/>
+           <ProgressBar x:Name="ScanBar" AutomationProperties.Name="Indexing progress"/>
+           <TextBlock x:Name="ScanCount"/>
+           <Button x:Name="ScanAction" Click="ScanCommand" HorizontalAlignment="Right"/>
+          </StackPanel>
+         </Flyout>
+        </FlyoutBase.AttachedFlyout>
         <StackPanel Orientation="Horizontal" Spacing="9">
+         <ProgressRing x:Name="MonitorRing" Width="16" Height="16" Visibility="Collapsed"/>
          <Ellipse x:Name="MonitorDot" Width="8" Height="8" Fill="Gray"/>
          <TextBlock x:Name="Monitoring" Text="Connecting…"/>
         </StackPanel>
@@ -145,7 +158,7 @@
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel x:Name="GalleryActions" Grid.Column="2" VerticalAlignment="Top" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-     <Button AutomationProperties.Name="Add folder" Click="AddFolder" AccessKey="A" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Index PNG and JPEG files, including subfolders">
+     <Button x:Name="GalleryAdd" AutomationProperties.Name="Add folder" Click="AddFolder" AccessKey="A" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Index PNG and JPEG files, including subfolders">
       <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F4;" FontSize="16"/><TextBlock Text="Add folder"/></StackPanel>
      </Button>
     </StackPanel>
@@ -294,7 +307,24 @@
           </StackPanel>
           <TextBlock Text="Clear a checkbox to exclude a folder and its subfolders. A dash means some subfolders are excluded." Style="{StaticResource HelpText}"/>
           <StackPanel x:Name="Folders" Spacing="8"/>
-          <Button Content="Add folder" Click="AddFolder" AccessKey="A"/>
+          <StackPanel x:Name="PendingFolder" Visibility="Collapsed" Spacing="5">
+           <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+            <StackPanel Grid.Column="1">
+             <TextBlock x:Name="PendingName" FontWeight="SemiBold" TextWrapping="Wrap"/>
+             <TextBlock x:Name="PendingPath" Style="{StaticResource HelpText}" TextWrapping="Wrap"/>
+             <TextBlock x:Name="PendingStatus" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+             <ProgressRing x:Name="PendingRing" Width="18" Height="18"/>
+             <Button x:Name="RetryFolder" Content="Retry" Click="ScanCommand"/>
+             <Button x:Name="DismissFolder" Content="Dismiss" Click="DismissScan"/>
+            </StackPanel>
+           </Grid>
+           <ProgressBar x:Name="PendingBar" Height="3" AutomationProperties.Name="Folder indexing progress"/>
+          </StackPanel>
+          <Button x:Name="SettingsAdd" Content="Add folder" Click="AddFolder" AccessKey="A"/>
 
          </StackPanel>
         </Border>

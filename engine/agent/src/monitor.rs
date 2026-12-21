@@ -19,6 +19,18 @@ static FORCE: AtomicBool = AtomicBool::new(false);
 static ERROR: AtomicBool = AtomicBool::new(false);
 static OFFLINE: AtomicBool = AtomicBool::new(false);
 static SCANNING: AtomicBool = AtomicBool::new(false);
+// One x64 window-message result keeps the completed count and total coherent.
+static PROGRESS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn progress() -> isize {
+    PROGRESS.load(SeqCst) as isize
+}
+
+pub fn report(done: usize, total: usize) {
+    if total > 0 && total <= u32::MAX as usize {
+        PROGRESS.store(((total as u64) << 32) | done as u64, SeqCst);
+    }
+}
 static LIBRARY: Mutex<Option<Monitor>> = Mutex::new(None);
 
 pub fn paused() -> bool {
@@ -121,10 +133,12 @@ impl Monitor {
         self.attach()?;
         if !paused() {
             SCANNING.store(true, SeqCst);
+            PROGRESS.store(u64::MAX, SeqCst);
             let outcome = match target {
                 None => self.lib.scan(),
                 Some(_) => self.lib.scan_root(target),
             };
+            PROGRESS.store(0, SeqCst);
             SCANNING.store(false, SeqCst);
             self.retry = outcome?;
         }
@@ -185,17 +199,37 @@ impl Monitor {
                 tray::signal("refresh");
                 return Ok(state);
             }
-            "indexing.pause" => pause(
-                params["paused"]
-                    .as_bool()
-                    .ok_or_else(|| anyhow::anyhow!("Missing paused"))?,
-            ),
+            "indexing.pause" => {
+                if let Some(path) = params["path"].as_str() {
+                    target = self
+                        .lib
+                        .roots()?
+                        .into_iter()
+                        .find(|(_, p)| p == Path::new(path))
+                        .map(|v| v.0);
+                }
+                pause(
+                    params["paused"]
+                        .as_bool()
+                        .ok_or_else(|| anyhow::anyhow!("Missing paused"))?,
+                );
+            }
             "roots.add" | "roots.remove" | "exclusions.add" | "exclusions.remove"
             | "exclusions.clear" => {
                 self.lib.configure(
                     method,
                     Path::new(params["path"].as_str().unwrap_or_default()),
                 )?;
+                if method == "roots.add" {
+                    // Keep the denominator limited to the newly registered folder.
+                    let path = Path::new(params["path"].as_str().unwrap_or_default());
+                    target = self
+                        .lib
+                        .roots()?
+                        .into_iter()
+                        .find(|(_, p)| p == path)
+                        .map(|v| v.0);
+                }
                 self.lib.clean()?;
             }
             _ => anyhow::bail!("Unknown request"),

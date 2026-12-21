@@ -34,6 +34,17 @@ static class Agent
         var hwnd=FindWindow("Shotbase.Tray",Pipe);
         return hwnd!=IntPtr.Zero && PostMessage(hwnd,0x111,7,0);
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SendMessageTimeoutW")]
+    static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint message,nuint w,nint l,uint flags,uint timeout,out ulong result);
+
+    internal static ulong? ScanProgress()
+    {
+        var hwnd=FindWindow("Shotbase.Tray",Pipe);
+        if(hwnd==IntPtr.Zero)return 0;
+        // WM_APP + 3. A busy tray must not block the UI or clear the last sample.
+        if(SendMessageTimeout(hwnd,0x8003,0,0,2,150,out var result)==0)return null;
+        return result;
+    }
     internal static readonly string Home = Environment.GetEnvironmentVariable("SHOTBASE_HOME")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase");
     internal static readonly string Inbox = Path.Combine(Home, "Inbox");

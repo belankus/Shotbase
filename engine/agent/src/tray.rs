@@ -21,6 +21,7 @@ static TASKBAR: OnceLock<u32> = OnceLock::new();
 use crate::monitor;
 static WINDOW: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(null_mut());
 const UPDATE_ICON: u32 = WM_APP + 2;
+const SCAN_PROGRESS: u32 = WM_APP + 3;
 
 // Both the IPC worker and the tray menu can change the monitoring state.
 // Shell updates always run on the hidden window's message thread.
@@ -215,6 +216,7 @@ fn register(hwnd: HWND) {
 // A hidden top-level window receives Explorer's broadcast even with the gallery closed.
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     match msg {
+        SCAN_PROGRESS => return monitor::progress(),
         TRAY => match lp as u32 {
             WM_LBUTTONDBLCLK => dispatch(hwnd, OPEN),
             WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),

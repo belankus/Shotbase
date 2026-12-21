@@ -24,7 +24,7 @@ function Check-Settings {
         $names -contains 'Appearance' -and $names -contains 'General' -and
         $names -contains 'Screenshot folders' -and $names -contains 'Application context' -and
         $names -contains 'Privacy' -and $names -contains 'About' -and
-        $names -like 'MIT License*Bellawan Kusuma' -and $names -like 'Shotbase 0.2.0*' -and
+        $names -like 'MIT License*Bellawan Kusuma' -and $names -like 'Shotbase 0.2.2*' -and
         $names -contains 'Back to gallery' -and $names -notcontains 'Search filenames'
     }
 }
