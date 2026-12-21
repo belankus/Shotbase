@@ -1,5 +1,5 @@
 # Run with Windows PowerShell in a disposable Windows profile.
-param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Image,[switch]$FullLifecycle,[switch]$Interactive)
+param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Image,[switch]$FullLifecycle,[switch]$Interactive,[switch]$OcrValidation)
 $ErrorActionPreference='Stop'
 $Baseline=(Resolve-Path $Baseline).Path
 $Package=(Resolve-Path $Package).Path
@@ -7,11 +7,12 @@ $Image=(Resolve-Path $Image).Path
 $env:LOCALAPPDATA=[Environment]::GetFolderPath('LocalApplicationData','Create')
 $env:TEMP=[IO.Path]::GetTempPath()
 $root=Join-Path $env:LOCALAPPDATA 'Programs\Shotbase'
+$desktopLink=Join-Path ([Environment]::GetFolderPath("DesktopDirectory","Create")) "Shotbase.lnk"
 $menu=Join-Path ([Environment]::GetFolderPath('Programs','Create')) 'Shotbase.lnk'
 $login=Join-Path ([Environment]::GetFolderPath('Startup','Create')) 'Shotbase Tray.lnk'
 $work=Join-Path $env:TEMP ('Shotbase-Test-'+[guid]::NewGuid())
 New-Item $work -ItemType Directory|Out-Null
-foreach($path in $root,$menu,$login,'HKCU:\Software\Shotbase'){
+foreach($path in $root,$menu,$desktopLink,$login,'HKCU:\Software\Shotbase'){
     if(Test-Path $path){throw "Refusing to replace existing Shotbase installation: $path"}
 }
 $data=Join-Path $env:LOCALAPPDATA 'Shotbase'
@@ -65,7 +66,7 @@ public class InstallerWindow {
 }
 function Invoke-SetupDialog($msi,$log){
     $action=if($log -eq 'fresh'){'Install'}elseif($log -eq 'purge'){'Uninstall'}else{'Cancel'}
-    for($attempt=0;$attempt -lt 60;$attempt++){
+    for($attempt=0;$attempt -lt 720;$attempt++){
         Start-Sleep -Milliseconds 250
         if($msi.HasExited){throw "Installer exited before $action"}
         $nodes=[InstallerWindow]::Read($msi.Id)
@@ -73,15 +74,25 @@ function Invoke-SetupDialog($msi,$log){
         $controls=$nodes.GetEnumerator()
         $button=$controls | Where-Object {$_.Value -eq "Button:$action"}|Select-Object -First 1
         $box=$nodes.GetEnumerator()|Where-Object {$_.Value -like 'Button:Open Shotbase*' -or $_.Value -like 'Button:Also delete*'}|Select-Object -First 1
-        if(!$button -or !$box){continue}
-        if([InstallerWindow]::State($box.Key) -ne 0){throw 'Checkbox enabled by default'}
-        if($action -ne 'Cancel'){
+        if(!$button){continue}
+        if($action -eq 'Finish'){
+            if(!$box){continue}
+            if([InstallerWindow]::State($box.Key) -ne 1){throw 'Launch must default to enabled on Finish'}
+            if(Get-InstalledProcess Shotbase){throw 'Gallery launched before Finish'}
+        }elseif($action -eq 'Uninstall'){
+            if(!$box){continue}
+            if([InstallerWindow]::State($box.Key) -ne 0){throw 'Data removal enabled by default'}
             [void][InstallerWindow]::PostMessage($box.Key,245,0,0)
             Start-Sleep -Milliseconds 350
-            if([InstallerWindow]::State($box.Key) -ne 1){throw "Failed to toggle $action option"}
+            if([InstallerWindow]::State($box.Key) -ne 1){throw 'Could not select data removal'}
+        }elseif($box){throw 'Unexpected option on the initial dialog'}
+        Start-Sleep -Milliseconds 600
+        if(![InstallerWindow]::PostMessage($button.Key,245,0,0)){throw "Could not invoke $action"}
+        "PASS interactive $action"
+        if($action -eq 'Install'){
+            $action='Finish'
+            continue
         }
-        [void][InstallerWindow]::PostMessage($button.Key,245,0,0)
-        "PASS interactive $action, option off by default"
         return
     }
     throw "Missing $action dialog for test MSI: $($nodes.Values -join ', ')"
@@ -104,6 +115,9 @@ function Invoke-Msi($operation,$file,$log,$options=''){
         $msi=Start-Process "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $argsLine -PassThru -WindowStyle Hidden
     }
     if(!$msi.WaitForExit(180000)){throw "$log timeout"}
+    if($log -eq 'fresh'){
+        Select-String -Path "$work\fresh.log" -Pattern "OpenGallery|LaunchOnFinish|Return value 3" | ForEach-Object {$_.Line}
+    }
     if($log -eq 'cancel'){
         if($msi.ExitCode -ne 1602 -or (Test-Path $root)){throw "Cancel failed $($msi.ExitCode)"}
         'PASS MSI cancel without installation'
@@ -146,7 +160,7 @@ function Wait-Condition($message,[scriptblock]$probe){
     throw "Timeout: $message"
 }
 function Assert-Uninstalled{
-    if((Test-Path "$root\Shotbase.exe") -or (Test-Path "$root\shotbase-agent.exe") -or (Test-Path $menu) -or (Test-Path $login)){throw 'Uninstall left executable or shortcuts'}
+    if((Test-Path "$root\Shotbase.exe") -or (Test-Path "$root\shotbase-agent.exe") -or (Test-Path $menu) -or (Test-Path $desktopLink) -or (Test-Path $login)){throw 'Uninstall left executable or shortcuts'}
     if((Get-InstalledProcess Shotbase) -or (Get-InstalledProcess shotbase-agent)){throw 'Still running'}
     if((Get-FileHash "$inbox\original.png").Hash -ne $before){throw 'Original changed'}
 }
@@ -170,6 +184,8 @@ try{
     }
     Invoke-Msi /i $Package upgrade
     $installed=$Package
+    $desktopShortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($desktopLink)
+    if(!(Test-Path $desktopLink) -or $desktopShortcut.TargetPath -ne "$root\Shotbase.exe" -or !$desktopShortcut.IconLocation){throw "Desktop target or icon missing"}
     $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($menu)
     if(!(Test-Path $menu) -or $shortcut.TargetPath -ne "$root\Shotbase.exe" -or !$shortcut.IconLocation){throw 'Start Menu target or icon missing'}
     $icon=[Drawing.Icon]::ExtractAssociatedIcon($shortcut.TargetPath)
@@ -180,12 +196,13 @@ try{
         $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
         if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
         if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
-        if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike '0.1.2-preview.3*'){throw 'Wrong gallery version'}
+        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.2.0*'}
+        if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike $expected){throw 'Wrong gallery version'}
         'PASS prior agent closed, startup and preferences retained, gallery updated'
         Invoke-Msi /i $Baseline downgrade
     }elseif(Test-Path $login){throw 'Unrequested startup link'}
     if(!(Test-Path "$root\coreclr.dll") -or !(Test-Path "$root\Shotbase.pri")){throw 'Missing offline runtime or resources'}
-    'PASS upgrade, Start Menu target, icon and runtime'
+    'PASS upgrade, desktop and Start menu targets, icons and runtime'
     $key='Shotbase-InstallTest-'+[guid]::NewGuid()
     $agent=Start-Process "$root\shotbase-agent.exe" -ArgumentList $key -PassThru -WindowStyle Hidden -WorkingDirectory $data
     $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$key,[IO.Pipes.PipeDirection]::InOut)
@@ -196,6 +213,8 @@ try{
         $writer.Flush()
         $reply=([IO.StreamReader]::new($pipe)).ReadLine()|ConvertFrom-Json
         if($reply.result.items[0].id -ne 42 -or !(Test-Path "$data\library.v1.backup.db")){throw 'Legacy ID or backup missing'}
+        if(!$reply.result.ocrSupported){throw 'OCR feature missing'}
+        if($OcrValidation -and (!$reply.result.ocrSupported -or !(Test-Path "$data\library.v6.backup.db"))){throw 'Missing OCR feature or schema 6 backup'}
         'PASS installed agent migrated v1 preserving ID'
         if($FullLifecycle){
             $iconName=('A'*64)+'.png'
@@ -211,9 +230,12 @@ Assert-Uninstalled
 if(!(Test-Path "$data\library.db")){throw 'Data changed'}
 'PASS uninstall retained original SHA-256 and index'
 if($FullLifecycle){
-    foreach($file in 'theme.txt','thumbnail-size.txt','library.v1.backup.db','cache\42.png','catalog.db',"icons\32\$iconName"){
+    # Preview 4 opens the seeded v1 database directly at schema 6.
+    $priorBackup=if($OcrValidation){'library.v6.backup.db'}else{'library.v5.backup.db'}
+    foreach($file in 'theme.txt','thumbnail-size.txt',$priorBackup,'library.v1.backup.db','cache\42.png','catalog.db',"icons\32\$iconName"){
         if(!(Test-Path "$data\$file")){throw "Default uninstall lost $file"}
     }
+
     # Move only the dedicated test profile aside to exercise a truly fresh install.
     if((Resolve-Path $data).Path -ne "$env:LOCALAPPDATA\Shotbase"){throw 'Unexpected data path'}
     Move-Item -LiteralPath $data -Destination "$work\retained"
@@ -223,7 +245,7 @@ if($FullLifecycle){
         $installed=$Package
         Wait-Condition 'Fresh MSI launched gallery' {Get-InstalledProcess Shotbase}
         Wait-Condition 'Fresh MSI started agent' {Get-InstalledProcess shotbase-agent}
-        if((Test-Path $login) -or !(Test-Path $menu)){throw 'Unexpected shortcuts'}
+        if((Test-Path $login) -or !(Test-Path $menu) -or !(Test-Path $desktopLink)){throw 'Unexpected shortcuts'}
         Wait-Condition 'Fresh library and Inbox ready' {
             (Test-Path "$data\library.db") -and (Test-Path "$data\Inbox" -PathType Container)
         }
@@ -233,6 +255,11 @@ if($FullLifecycle){
         'Dark'|Set-Content "$data\theme.txt"
         '310'|Set-Content "$data\thumbnail-size.txt"
         '1'|Set-Content "$data\exit-on-close"
+        if($OcrValidation){
+
+            foreach($name in 'library.v7.backup.db','ocr-badges','ocr-intro-seen'){'1'|Set-Content "$data\$name"}
+        }
+        Copy-Item "$work\retained\$priorBackup" "$data\$priorBackup"
         Copy-Item "$work\retained\library.v1.backup.db" "$data\library.v1.backup.db"
         Copy-Item $Image "$data\keep.png"
         'unrelated'|Set-Content "$data\cache\keep.txt"
@@ -243,10 +270,15 @@ if($FullLifecycle){
         Invoke-Msi /x $Package purge 'REMOVEUSERDATA=1'
         $installed=$null
         Assert-Uninstalled
-        foreach($file in 'theme.txt','thumbnail-size.txt','exit-on-close','library.v1.backup.db','library.db','cache\1.png','catalog.db',"icons\32\$iconName"){
+        foreach($file in 'theme.txt','thumbnail-size.txt','exit-on-close','library.v5.backup.db','library.v1.backup.db','library.db','cache\1.png','catalog.db',"icons\32\$iconName"){
             if(Test-Path "$data\$file"){throw "Opt-in cleanup left $file"}
         }
         if(!(Test-Path "$data\icons\32\keep.txt") -or !(Test-Path "$data\cache\keep.txt") -or (Get-FileHash "$data\keep.png").Hash -ne $before){throw 'Unrelated data changed'}
+        if($OcrValidation){
+            foreach($name in 'library.v6.backup.db','library.v7.backup.db','ocr-badges','ocr-intro-seen'){
+                if(Test-Path "$data\$name"){throw "Cleanup left $name"}
+            }
+        }
         'PASS live uninstall closed gallery and agent, opt-in cleanup retained originals and unrelated files'
     }finally{if($installed){Invoke-Msi /x $installed cleanup}}
 }

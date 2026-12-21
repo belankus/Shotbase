@@ -85,9 +85,19 @@ public sealed partial class Gallery
         var reset=new Button {Content="Use automatic icon"};
         var panel=new StackPanel {Spacing=8};
         panel.Children.Add(input);
+        var source=latest.First(e=>e.Id==id).DetectedApp;
+        var scope=new ComboBox { Header="Apply name to", HorizontalAlignment=HorizontalAlignment.Stretch };
+        if(!string.IsNullOrEmpty(source)){
+            scope.Header=new TextBlock { Text=$"Apply name to ({source}.exe)",TextWrapping=TextWrapping.Wrap };
+            scope.Items.Add("This and future screenshots");
+            scope.Items.Add("This screenshot only");
+            scope.Items.Add("This one and forget the saved name");
+            scope.SelectedIndex=0;
+            panel.Children.Add(scope);
+        }
         panel.Children.Add(hint);
         panel.Children.Add(reset);
-        panel.Children.Add(new ScrollViewer {Content=rows,MaxHeight=Math.Clamp(Root.ActualHeight-400,100,300)});
+        panel.Children.Add(new ScrollViewer {Content=rows,MaxHeight=Math.Clamp(Root.ActualHeight-(scope.Items.Count>0?480:400),100,300)});
         var dialog=new ContentDialog { XamlRoot=Root.XamlRoot,Title="Edit app",Content=panel,
             PrimaryButtonText="Save",CloseButtonText="Cancel" };
         CatalogApp selected=null;
@@ -126,7 +136,7 @@ public sealed partial class Gallery
             if(await dialog.ShowAsync()!=ContentDialogResult.Primary)return;
         }finally{CatalogChanged-=Update;}
         var label=input.Text.Trim();
-        await Load("shots.app",new { shotId=id,app=label });
+        await Load("shots.app",new { shotId=id,app=label,scope=scope.SelectedIndex switch {0=>"future",2=>"forget",_=>"single"} });
         if((selected!=null || automatic) && latest.Any(x=>x.Id==id && x.App==label)){
             try{ApplyCatalog(await CatalogRequest("catalog.map",new {label,id=selected?.Id??""}));}
             catch(Exception ex){Notice.Text="Could not save icon. "+ex.Message;}
@@ -200,12 +210,12 @@ public sealed partial class Gallery
 
     IEnumerable<Entry> Filtered(IEnumerable<Entry> entries)
     {
-        var words=Search.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
+        var words=Terms(Search.Text);
+        var hits=hitQuery==Search.Text?searchHits:null;
         var ids=albums.FirstOrDefault(a=>a.Id==filter)?.ShotIds.ToHashSet();
         return entries.Where(e=>(filter!=Stars||e.Favorite) && (ids==null||ids.Contains(e.Id))
             && (selectedApp==null || string.Equals(e.App??"Unknown",selectedApp,StringComparison.OrdinalIgnoreCase))
-            && words.All(word=>e.Name.Contains(word,StringComparison.OrdinalIgnoreCase)
-                || (e.App??"Unknown").Contains(word,StringComparison.OrdinalIgnoreCase)));
+            && MatchesSearch(e,words,hits?.GetValueOrDefault(e.Id)??0));
     }
 
     void UpdateStatus()
@@ -240,13 +250,14 @@ public sealed partial class Gallery
     void FavoritesClick(object sender,RoutedEventArgs e)=>SelectFilter(Stars);
     void SearchChanged(object sender,TextChangedEventArgs e)
     {
-        if(!resetting && Shots!=null) Refilter();
+        if(!resetting && Shots!=null) SearchLibrary();
     }
     void ClearClick(object sender,RoutedEventArgs e)
     {
         resetting=true;
         selectedApp=null;
         AppFilter.SelectedIndex=0;
+        ClearSearchHits();
         Search.Text="";
         resetting=false;
         SelectFilter(All);

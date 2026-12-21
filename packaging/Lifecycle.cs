@@ -133,8 +133,8 @@ static class Lifecycle
         }
         foreach(string file in new[]{"catalog.db","catalog.db-shm","catalog.db-wal","catalog.db-journal",
             "library.db","library.db-shm","library.db-wal","library.db-journal",
-            "library.v1.backup.db","library.v2.backup.db","library.v3.backup.db","library.v4.backup.db",
-            "theme.txt","thumbnail-size.txt","exit-on-close","restore-startup.pending"}){
+            "library.v1.backup.db","library.v2.backup.db","library.v3.backup.db","library.v4.backup.db","library.v5.backup.db","library.v6.backup.db","library.v7.backup.db",
+            "ocr-badges","ocr-intro-seen","theme.txt","thumbnail-size.txt","exit-on-close","restore-startup.pending"}){
             string path=Path.Combine(home,file);
             if(File.Exists(path) && Plain(path))File.Delete(path);
         }
@@ -145,6 +145,13 @@ static class Lifecycle
         try{
             if(args.Length!=1)return 2;
             switch(args[0]){
+                case "launch":
+                    using(var app=Process.Start(new ProcessStartInfo(Gallery){
+                        WorkingDirectory=Root, UseShellExecute=false
+                    })){
+                        if(app==null || app.WaitForExit(1200))return 1;
+                    }
+                    break;
                 case "stop": CloseInstalled();break;
                 case "upgrade": CloseInstalled();RememberLogin();break;
                 case "restore": RestoreLogin();break;

@@ -35,7 +35,7 @@ public sealed partial class Gallery
             double width=GalleryTools.ActualWidth;
             bool roomy=width>=865;
             AppFilter.Width=width<475?105:164;
-            Search.PlaceholderText=width<475?"Search":"Search filenames and apps";
+            UpdateSearchHint();
             GalleryHeader.Width=width>1120?Math.Min(654,width*.53):double.NaN;
             GalleryHeader.HorizontalAlignment=width>1120?HorizontalAlignment.Right:HorizontalAlignment.Stretch;
             Grid.SetRow(GalleryHeader,roomy?0:1);
@@ -111,9 +111,10 @@ public sealed partial class Gallery
     }
 
     Grid hoveredTile,focusedTile;
-    static void ShowQuick(Grid tile,bool visible)
+    void ShowQuick(Grid tile,bool visible)
     {
         if(tile?.FindName("Quick") is not Grid quick)return;
+        UpdateOcrBadge(tile,visible);
         var next=visible?Visibility.Visible:Visibility.Collapsed;
         if(quick.Visibility==next)return;
         quick.Visibility=next;

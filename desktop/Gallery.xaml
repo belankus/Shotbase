@@ -79,6 +79,7 @@
     <KeyboardAccelerator Key="Escape" Invoked="SettingsEscape"/>
     <KeyboardAccelerator Key="F5" Invoked="RefreshKey"/>
     <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchKey"/>
+    <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="QuickSearchKey"/>
    </Grid.KeyboardAccelerators>
    <SplitView x:Name="Navigation" OpenPaneLength="226" DisplayMode="Inline" PaneBackground="{ThemeResource SolidBackgroundFillColorBaseBrush}">
     <SplitView.Pane>
@@ -167,6 +168,7 @@
    </StackPanel>
 
      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="5">
+      <Button x:Name="QuickSearchButton" Visibility="Collapsed" Style="{StaticResource ToolButton}" Click="QuickSearchClick" AutomationProperties.Name="Quick Search" ToolTipService.ToolTip="Quick Search (Ctrl+K)"><FontIcon Glyph="&#xE721;" FontSize="16"/></Button>
       <Button Style="{StaticResource ToolButton}" Click="Inbox" AccessKey="I" ToolTipService.ToolTip="Open inbox" AutomationProperties.Name="Open inbox"><FontIcon Glyph="&#xE8B7;" FontSize="16"/></Button>
       <Button Style="{StaticResource ToolButton}" x:Name="Reload" Click="Refresh" AutomationProperties.Name="Refresh" AccessKey="R" ToolTipService.ToolTip="Refresh"><FontIcon Glyph="&#xE72C;" FontSize="16"/></Button>
 
@@ -214,6 +216,9 @@
        <Border Visibility="{x:Bind Star}" Background="#DD171A25" CornerRadius="12" Margin="6" Width="24" Height="24" VerticalAlignment="Top" HorizontalAlignment="Right">
         <FontIcon Glyph="&#xE735;" FontSize="14" Foreground="#FFFFCC44" AutomationProperties.Name="Favorite"/>
        </Border>
+       <Border x:Name="OcrBadge" Visibility="Collapsed" Margin="7" Padding="7,4" CornerRadius="6" Background="#EB172332" VerticalAlignment="Top" HorizontalAlignment="Left">
+        <FontIcon FontSize="15" Foreground="White"/>
+       </Border>
        <Grid x:Name="Quick" Visibility="Collapsed">
         <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="6" Padding="6,2" Background="#CC111111" CornerRadius="5">
          <TextBlock Text="{x:Bind Name}" Foreground="White" FontSize="12" TextTrimming="CharacterEllipsis"/>
@@ -236,7 +241,10 @@
    </GridView>
     <Grid Grid.Row="2" MinHeight="50" Padding="6,10" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" ColumnSpacing="4">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel VerticalAlignment="Center">
     <TextBlock x:Name="Status" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="Status" AutomationProperties.LiveSetting="Polite"/>
+    <HyperlinkButton x:Name="OcrFooter" Visibility="Collapsed" Click="OpenOcrFooter" FontSize="12" Padding="0,2" MinHeight="24" HorizontalAlignment="Left"/>
+    </StackPanel>
     <StackPanel x:Name="Pages" Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Visibility="Collapsed">
      <Button Content="Previous" AutomationProperties.Name="Previous page" Click="PageBack" x:Name="PagePrev"/>
      <TextBlock x:Name="PageLabel" VerticalAlignment="Center"/>
@@ -296,12 +304,37 @@
            <FontIcon Glyph="&#xE7F4;" FontSize="16"/>
            <TextBlock Text="Application context" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
-          <TextBlock Text="Estimate the source app for new screenshots. Manage detection and excluded apps." Style="{StaticResource HelpText}"/>
+          <TextBlock Text="Estimate which app a screenshot came from. Use Edit app in the preview to save a name for future screenshots from the same executable." Style="{StaticResource HelpText}"/>
           <Button x:Name="ContextButton" Content="Application context" Click="ContextSettings"/>
           <TextBlock Text="Application icons" FontWeight="SemiBold" Margin="0,12,0,0"/>
           <TextBlock Text="Shotbase stores installed app names and icons locally, even when application context is off." Style="{StaticResource HelpText}"/>
           <Button x:Name="RefreshIconsButton" Content="Refresh app icons" Click="RefreshIcons"/>
           <TextBlock x:Name="CatalogStatus" AutomationProperties.AutomationId="CatalogStatus" Style="{StaticResource HelpText}"/>
+         </StackPanel>
+        </Border>
+        <Border x:Name="OcrCard" Style="{StaticResource SettingsCard}" Visibility="Collapsed">
+         <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+           <FontIcon Glyph="&#xE8A5;" FontSize="16"/>
+           <TextBlock Text="Text recognition (OCR)" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
+          </StackPanel>
+          <TextBlock Text="Read text from screenshots on this device. Recognized text stays in your local library." Style="{StaticResource HelpText}"/>
+          <Button x:Name="OcrMode" Click="ChooseOcrMode" AutomationProperties.Name="Choose OCR mode" Content="Choose OCR mode"/>
+          <StackPanel x:Name="OcrActivity" Spacing="6" Visibility="Collapsed">
+           <TextBlock x:Name="OcrCount" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.AutomationId="OcrCount"/>
+           <ProgressBar x:Name="OcrBar" AutomationProperties.Name="OCR progress"/>
+           <TextBlock x:Name="OcrReason" Style="{StaticResource HelpText}" AutomationProperties.AutomationId="OcrReason"/>
+           <Button x:Name="OcrPause" Content="Pause OCR" Click="PauseOcr"/>
+          </StackPanel>
+          <StackPanel x:Name="OcrPolicy" Spacing="4">
+           <CheckBox x:Name="OcrIdle" Content="Index older screenshots only when idle" Click="ChangeOcrPolicy"/>
+           <CheckBox x:Name="OcrBattery" Content="Pause bulk indexing on battery" Click="ChangeOcrPolicy"/>
+           <TextBlock Text="Idle means 60 seconds without keyboard or mouse input. Bulk indexing always waits for system CPU usage below 30%." Style="{StaticResource HelpText}"/>
+          </StackPanel>
+          <CheckBox x:Name="OcrBadges" Content="Always show OCR badges" Click="ChangeOcrBadges"/>
+          <TextBlock Text="When unchecked, hover over a screenshot or focus it with the keyboard to see its status." Style="{StaticResource HelpText}"/>
+          <Button x:Name="OcrClear" Content="Clear extracted text" Click="ClearOcr" Visibility="Collapsed"/>
+          <TextBlock x:Name="OcrError" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
          </StackPanel>
         </Border>
         <Border Style="{StaticResource SettingsCard}">
@@ -320,8 +353,8 @@
            <FontIcon Glyph="&#xE946;" FontSize="16"/>
            <TextBlock Text="About" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
-          <TextBlock x:Name="VersionText" IsTextSelectionEnabled="True"/>
-          <TextBlock Text="MIT License · © 2026 Shotbase contributors" Style="{StaticResource HelpText}"/>
+          <TextBlock x:Name="VersionText" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+          <TextBlock Text="MIT License · © 2026 Bellawan Kusuma" Style="{StaticResource HelpText}"/>
          </StackPanel>
         </Border>
        </StackPanel>
@@ -366,6 +399,23 @@
       <TextBlock x:Name="SourceText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
       <Button x:Name="FavoriteButton" Click="FavoriteClick" HorizontalAlignment="Stretch"/>
 
+      <StackPanel x:Name="OcrPreview" Visibility="Collapsed" Margin="0,8,0,0" Spacing="7">
+       <StackPanel Orientation="Horizontal" Spacing="7">
+        <FontIcon Glyph="&#xE8A5;" FontSize="15"/>
+        <TextBlock Text="Extracted text" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+       </StackPanel>
+       <TextBlock x:Name="OcrPreviewStatus" AutomationProperties.AutomationId="OcrPreviewStatus" AutomationProperties.LiveSetting="Polite" Style="{StaticResource HelpText}"/>
+       <TextBox x:Name="OcrText" AutomationProperties.Name="Recognized text" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto" Visibility="Collapsed"/>
+       <Button x:Name="CopyOcrButton" AutomationProperties.Name="Copy text" Click="CopyOcrText" HorizontalAlignment="Stretch" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+         <FontIcon Glyph="&#xE8C8;" FontSize="14"/>
+         <TextBlock Text="Copy text"/>
+        </StackPanel>
+       </Button>
+       <Button x:Name="EnhancedButton" Click="EnhanceOcr" HorizontalAlignment="Stretch" Content="Enhanced OCR" Visibility="Collapsed" ToolTipService.ToolTip="Run PaddleOCR Mobile locally once and replace the saved result. Uses more memory."/>
+       <Button x:Name="RunOcrButton" Click="RunPreviewOcr" HorizontalAlignment="Stretch" Content="Extract text"/>
+       <TextBlock x:Name="OcrFeedback" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" Style="{StaticResource HelpText}"/>
+      </StackPanel>
        <TextBlock Text="Collections" FontWeight="SemiBold" Margin="0,8,0,0"/>
       <StackPanel x:Name="Memberships" Spacing="2"/>
       <Button Content="+ New collection" Click="NewAlbum" AutomationProperties.Name="Create and add" HorizontalAlignment="Stretch"/>

@@ -66,6 +66,8 @@ public sealed partial class Gallery
         cursor=index;
         int token=++revision;
         var shot=ordered[index];
+        ResetOcrPreview();
+        ScheduleOcr(30);
         ShowMemberships(shot.Entry.Id);
         Previous.IsEnabled=index>0;
         Next.IsEnabled=index<ordered.Count-1;
@@ -115,6 +117,7 @@ public sealed partial class Gallery
     void ClosePreview()
     {
         revision++;
+        ResetOcrPreview();
         Full.Source=null;
         Viewer.Visibility=Visibility.Collapsed;
         LibraryPane.Opacity=1;
@@ -147,6 +150,7 @@ public sealed partial class Gallery
     void PreviewKey(KeyboardAccelerator sender,KeyboardAcceleratorInvokedEventArgs args)
     {
         if(Viewer.Visibility!=Visibility.Visible)return;
+        if(sender.Key!=VirtualKey.Escape && OcrText.FocusState!=FocusState.Unfocused)return;
         args.Handled=true;
         if(sender.Key==VirtualKey.Escape)ClosePreview();
         else Display(cursor+(sender.Key==VirtualKey.Left?-1:1));

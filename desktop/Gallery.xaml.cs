@@ -18,6 +18,7 @@ public sealed partial class Gallery : Window
         }
         catch(IOException) { }
         InitializeSettings();
+        InitializeOcr();
         StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
@@ -94,12 +95,14 @@ public sealed partial class Gallery : Window
             var (data,pid)=await Task.Run(()=>Agent.RequestAsync(method,parameters));
             SettingsMessage.Visibility=Visibility.Collapsed;
             ShowFolders(data);
+            SetOcrCapability(data.OcrSupported);
             SetLibrary(data);
 #if BENCHMARK
             BeginBenchmark();
 #endif
             ReloadState(data.Offline.Length==0?"Refresh":"Retry");
             WatchAgent(pid);
+            SearchLibraryReady();
         }
         catch(LibraryException ex)
         {

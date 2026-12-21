@@ -27,7 +27,7 @@ public partial class App : Application
             Exit();
             return;
         }
-        var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit")};
+        var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit"), Signal("quick")};
         window = new Gallery();
         var queue = window.DispatcherQueue;
         var listener = new Thread(() =>
@@ -42,6 +42,7 @@ public partial class App : Application
         window.Activate();
         if (Array.IndexOf(Environment.GetCommandLineArgs(),"settings") >= 0)
             window.Settings();
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"quick")>=0)window.QuickSearch();
     }
 
     static EventWaitHandle Signal(string name) =>
@@ -57,5 +58,6 @@ public partial class App : Application
         window.Activate();
         SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         if (command == 1) window.Settings();
+        if (command == 4) window.QuickSearch();
     }
 }

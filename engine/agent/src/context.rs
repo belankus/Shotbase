@@ -248,15 +248,10 @@ fn inspect(hwnd: windows_sys::Win32::Foundation::HWND, exclusions: &[String]) ->
                 return Sample::Overlay;
             }
         }
-        let name = match lower.as_str() {
-            "shotbase" => {
-                return Sample::Ignore;
-            }
-            "code" => "VS Code",
-            "msedge" => "Microsoft Edge",
-            "chrome" => "Google Chrome",
-            _ => stem,
-        };
+        if lower == "shotbase" {
+            return Sample::Ignore;
+        }
+        let name = display_name(stem);
         if exclusions
             .iter()
             .any(|s| s == &lower || s == &name.to_lowercase())
@@ -265,12 +260,20 @@ fn inspect(hwnd: windows_sys::Win32::Foundation::HWND, exclusions: &[String]) ->
         }
         Sample::Active(Window {
             id: hwnd as usize,
-            name: name.into(),
+            name: stem.into(),
             width: rect.right.abs_diff(rect.left),
             height: rect.bottom.abs_diff(rect.top),
             pointer: Pointer::Unavailable,
             triggered: false,
         })
+    }
+}
+pub fn display_name(stem: &str) -> &str {
+    match stem.to_lowercase().as_str() {
+        "code" => "VS Code",
+        "msedge" => "Microsoft Edge",
+        "chrome" => "Google Chrome",
+        _ => stem,
     }
 }
 pub fn configure((enabled, apps): (bool, String)) {

@@ -5,6 +5,8 @@ mod tray;
 use anyhow::Result;
 mod library;
 mod monitor;
+#[cfg(feature = "ocr")]
+mod ocr;
 use std::{
     env, fs,
     io::{BufRead, BufReader, Read, Write},

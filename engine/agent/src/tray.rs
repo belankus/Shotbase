@@ -33,6 +33,8 @@ pub fn monitoring_changed() {
     }
 }
 
+#[cfg(feature = "ocr")]
+const QUICK: usize = 8;
 const PAUSE: usize = 6;
 const INTERRUPT: usize = 7;
 const TRAY: u32 = WM_APP + 1;
@@ -75,6 +77,8 @@ fn launch(action: &str) {
 fn dispatch(hwnd: HWND, id: usize) {
     match id {
         OPEN => launch("open"),
+        #[cfg(feature = "ocr")]
+        QUICK => launch("quick"),
         SETTINGS => launch("settings"),
         FOLDER => unsafe {
             let path = wide(&env::current_dir().unwrap().join("Inbox").to_string_lossy());
@@ -116,6 +120,8 @@ fn menu(hwnd: HWND) {
         for (id, label) in [
             (0, ""),
             (OPEN, "Open Shotbase"),
+            #[cfg(feature = "ocr")]
+            (QUICK, "Quick Search"),
             (FOLDER, "Open Screenshot Folder"),
             (PAUSE, action),
             (RESCAN, "Rescan Library"),

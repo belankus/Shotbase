@@ -24,6 +24,7 @@ function Check-Settings {
         $names -contains 'Appearance' -and $names -contains 'General' -and
         $names -contains 'Screenshot folders' -and $names -contains 'Application context' -and
         $names -contains 'Privacy' -and $names -contains 'About' -and
+        $names -like 'MIT License*Bellawan Kusuma' -and $names -like 'Shotbase 0.2.0*' -and
         $names -contains 'Back to gallery' -and $names -notcontains 'Search filenames'
     }
 }
@@ -43,6 +44,9 @@ try{
     'PASS pinned Settings'
     Click-Button Settings
     Check-Settings
+    if(!(Invoke-Library library.snapshot).ocrSupported -and (Test-GalleryText 'Text recognition (OCR)')){
+        throw 'Unsupported OCR card visible'
+    }
     if((Find-Control Button Settings).Current.ItemStatus -ne 'Current page'){throw 'Missing active state'}
     Click-Button 'Application context · Off'
     Wait-Check 'Application settings dialog' {Find-Control Button Save}
@@ -58,6 +62,7 @@ try{
     Start-Sleep -Milliseconds 500
     (Find-Control ListItem Dark).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $menu.Collapse()
+    Wait-Check 'Settings ready after theme change' {Find-Control Button 'Back to gallery'}
     Wait-Check 'Dark theme saved' { (Get-Content "$env:SHOTBASE_HOME\theme.txt" -Raw) -eq 'Dark' }
     Click-Button 'Back to gallery'
     Check-Status '1 screenshot'

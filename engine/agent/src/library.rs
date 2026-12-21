@@ -16,6 +16,8 @@ use windows_sys::Win32::Storage::FileSystem::{
 pub struct Library {
     pub db: Connection,
     pub cache: PathBuf,
+    #[cfg(feature = "ocr")]
+    pub modified: std::sync::Arc<std::sync::Mutex<HashSet<PathBuf>>>,
 }
 
 pub(crate) fn key(path: &Path) -> PathBuf {
@@ -43,7 +45,10 @@ impl Library {
         let mut db = Connection::open(home.join("library.db"))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version = db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))?;
-        ensure!(version <= 5, "Newer database version");
+        ensure!(
+            version <= if cfg!(feature = "ocr") { 8 } else { 6 },
+            "Newer database version"
+        );
         if version == 0 {
             db.execute_batch(include_str!("../schema.sql"))?;
         }
@@ -100,7 +105,59 @@ impl Library {
             tx.execute_batch(include_str!("../migrate5.sql"))?;
             tx.commit()?;
         }
-        Ok(Self { db, cache })
+        if version < 6 {
+            if version == 5 {
+                let backup = home.join("library.v5.backup.db");
+                if !backup.exists() {
+                    db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+                }
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate6.sql"))?;
+            tx.commit()?;
+        }
+        #[cfg(feature = "ocr")]
+        if version < 7 {
+            let backup = home.join("library.v6.backup.db");
+            if version == 6 && !backup.exists() {
+                db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate7.sql"))?;
+            tx.commit()?;
+        }
+        #[cfg(feature = "ocr")]
+        if version < 8 {
+            let backup = home.join("library.v7.backup.db");
+            if version == 7 && !backup.exists() {
+                db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+            }
+            let tx = db.transaction()?;
+            tx.execute_batch(include_str!("../migrate8.sql"))?;
+            tx.commit()?;
+        }
+        #[cfg(feature = "ocr")]
+        {
+            // FTS tombstones alone can leave readable terms in old segments.
+            db.pragma_update(None, "secure_delete", true)?;
+            let secure: bool = db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM ocr_text_config WHERE k='secure-delete' AND v=1)",
+                [],
+                |r| r.get(0),
+            )?;
+            if !secure {
+                db.execute(
+                    "INSERT INTO ocr_text(ocr_text,rank) VALUES('secure-delete',1)",
+                    [],
+                )?;
+            }
+        }
+        Ok(Self {
+            db,
+            cache,
+            #[cfg(feature = "ocr")]
+            modified: Default::default(),
+        })
     }
     pub fn roots(&self) -> Result<Vec<(i64, PathBuf)>> {
         Ok(self
@@ -265,6 +322,24 @@ impl Library {
                             .any(|v| name.eq_ignore_ascii_case(v)),
                     "Invalid application name"
                 );
+                let source: Option<String> = tx.query_row(
+                    "SELECT detected_app FROM shots WHERE id=?1",
+                    [shot()?],
+                    |r| r.get(0),
+                )?;
+                if let Some(source) = source.filter(|_| !name.is_empty()) {
+                    let key = source.to_lowercase();
+                    match args["scope"].as_str().unwrap_or("future") {
+                        "future" => {
+                            tx.execute("INSERT INTO app_names VALUES(?1,?2) ON CONFLICT(source) DO UPDATE SET label=excluded.label",params![key,name])?;
+                        }
+                        "forget" => {
+                            tx.execute("DELETE FROM app_names WHERE source=?1", [key])?;
+                        }
+                        "single" => (),
+                        _ => anyhow::bail!("Invalid name scope"),
+                    }
+                }
                 ensure!(tx.execute("UPDATE shots SET app_reason=NULL,app_name=NULLIF(?1,''),app_source=CASE WHEN ?1='' THEN 'cleared' ELSE 'manual' END WHERE id=?2 AND valid=1",params![name,shot()?])?==1,"Screenshot missing");
             }
             "shots.favorite" => {
@@ -347,7 +422,7 @@ impl Library {
         let mut items = vec![];
         let mut failed = vec![];
         let mut stmt = self.db.prepare(
-            "SELECT id,path,valid,favorite,stamp,app_name,app_source,app_reason FROM shots ORDER BY id DESC",
+            "SELECT id,path,valid,favorite,stamp,app_name,app_source,app_reason,detected_app FROM shots ORDER BY id DESC",
         )?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
@@ -373,7 +448,7 @@ impl Library {
                 };
                 items.push(json!({
                     "id":id, "name":name, "path":path, "favorite":row.get::<_,bool>(3)?,
-                    "app":row.get::<_,Option<String>>(5)?,"appReason":row.get::<_,Option<String>>(7)?,"appSource":row.get::<_,String>(6)?,"stamp":stamp, "thumbnail":format!("{id}.png"),
+                    "detectedApp":row.get::<_,Option<String>>(8)?,"app":row.get::<_,Option<String>>(5)?,"appReason":row.get::<_,Option<String>>(7)?,"appSource":row.get::<_,String>(6)?,"stamp":stamp, "thumbnail":format!("{id}.png"),
                     "fileTimeUtc":time, "timeSource":source
                 }));
             } else {
@@ -386,7 +461,7 @@ impl Library {
             .db
             .query_row("SELECT paused FROM settings", [], |r| r.get(0))?;
         Ok(
-            json!({"contextEnabled":self.preferences()?.0,"excludedApps":self.preferences()?.1,"items":items,"collections":self.collections()?,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
+            json!({"ocrSupported":cfg!(feature="ocr"),"contextEnabled":self.preferences()?.0,"excludedApps":self.preferences()?.1,"items":items,"collections":self.collections()?,"failed":failed,"roots":roots,"offline":offline,"excluded":self.exclusions()?,"paused":paused}),
         )
     }
     pub fn clean(&self) -> Result<()> {
@@ -426,7 +501,7 @@ struct Candidate {
     path: PathBuf,
     stamp: String,
 }
-fn stamp(m: &fs::Metadata) -> String {
+pub(crate) fn stamp(m: &fs::Metadata) -> String {
     format!("{}:{}:{}", m.creation_time(), m.last_write_time(), m.len())
 }
 
@@ -504,6 +579,11 @@ fn open_stable(file: &Candidate) -> Option<(fs::File, String)> {
 }
 
 fn preview(f: fs::File, path: &Path) -> Result<(image::DynamicImage, u32, u32)> {
+    let img = decode(f, path)?;
+    Ok((img.thumbnail(480, 480), img.width(), img.height()))
+}
+
+pub(crate) fn decode(f: fs::File, path: &Path) -> Result<image::DynamicImage> {
     let mut reader = image::ImageReader::with_format(
         io::BufReader::new(f),
         image::ImageFormat::from_path(path)?,
@@ -513,8 +593,7 @@ fn preview(f: fs::File, path: &Path) -> Result<(image::DynamicImage, u32, u32)> 
     limits.max_image_height = Some(16384);
     limits.max_alloc = Some(256 * 1024 * 1024);
     reader.limits(limits);
-    let img = reader.decode()?;
-    Ok((img.thumbnail(480, 480), img.width(), img.height()))
+    Ok(reader.decode()?)
 }
 
 impl Library {
@@ -525,6 +604,12 @@ impl Library {
     pub fn scan_root(&mut self, target: Option<i64>) -> Result<bool> {
         let excluded = self.exclusions()?;
         let mut files = vec![];
+        #[cfg(feature = "ocr")]
+        let hints = if target.is_none() {
+            std::mem::take(&mut *self.modified.lock().unwrap())
+        } else {
+            HashSet::new()
+        };
         let mut availability = vec![];
         for (id, path) in self.roots()? {
             if target.is_some_and(|v| v != id) {
@@ -561,7 +646,14 @@ impl Library {
                 .optional()?;
             if let Some((id, ref stamp, valid)) = old {
                 tx.execute("INSERT INTO seen VALUES(?1)", [id])?;
-                if stamp == &file.stamp && (!valid || cache.join(format!("{id}.png")).is_file()) {
+                #[cfg(feature = "ocr")]
+                let hinted = !hints.is_empty() && hints.contains(&key(&file.path));
+                #[cfg(not(feature = "ocr"))]
+                let hinted = false;
+                if !hinted
+                    && stamp == &file.stamp
+                    && (!valid || cache.join(format!("{id}.png")).is_file())
+                {
                     continue;
                 }
             }
@@ -592,14 +684,40 @@ impl Library {
                 }
             }
             let new_item = id.is_none();
+            #[cfg(feature = "ocr")]
+            let content_match = if let Some(id) = id {
+                crate::ocr::same_content(&tx, id, &f)?
+            } else {
+                None
+            };
             let image = preview(f, &file.path);
             if !fs::metadata(&file.path).is_ok_and(|m| stamp(&m) == file.stamp) {
                 retry = true;
                 continue;
             }
+            #[cfg(feature = "ocr")]
+            if content_match == Some(true) && image.is_ok() {
+                tx.execute("UPDATE ocr_jobs SET verified=1 WHERE shot=?1", [id])?;
+            }
+            #[cfg(feature = "ocr")]
+            if content_match == Some(false) && image.is_ok() {
+                // A watcher can report an overwrite with the same length and timestamps.
+                let removed = tx.execute(
+                    "DELETE FROM ocr_jobs WHERE shot=?1 AND EXISTS(
+                    SELECT 1 FROM shots WHERE id=?1 AND stamp=?2 AND identity=?3 AND valid=1)",
+                    params![id, file.stamp, identity],
+                )?;
+                if removed == 1 {
+                    tx.execute("INSERT INTO ocr_jobs(shot) SELECT ?1 WHERE (SELECT ocr_mode FROM settings)!='off'",[id])?;
+                }
+            }
             let id=tx.query_row("INSERT INTO shots(id,root,path,identity,stamp,valid) VALUES(?1,?2,?3,?4,?5,?6)
  ON CONFLICT(id) DO UPDATE SET root=excluded.root,path=excluded.path,identity=excluded.identity,stamp=excluded.stamp,valid=excluded.valid RETURNING id",
  params![id,file.root,path,identity,file.stamp,image.is_ok()],|row|row.get::<_,i64>(0))?;
+            #[cfg(feature = "ocr")]
+            if content_match == Some(true) {
+                tx.execute("UPDATE ocr_jobs SET verified=0 WHERE shot=?1", [id])?;
+            }
             tx.execute("INSERT OR IGNORE INTO seen VALUES(?1)", [id])?;
             if let Ok((img, w, h)) = image {
                 if new_item {
@@ -608,7 +726,7 @@ impl Library {
                             Ok((app, reason)) => (Some(app), reason),
                             Err(reason) => (None, reason),
                         };
-                    tx.execute("UPDATE shots SET app_name=?1,app_reason=?2,app_source=CASE WHEN ?1 IS NULL THEN 'unknown' ELSE 'estimated' END WHERE id=?3 AND app_source='unknown'",params![app,reason,id])?;
+                    apply_detection(&tx, id, app.as_deref(), reason)?;
                 }
                 let tmp = cache.join(format!("{id}.tmp"));
                 img.save_with_format(&tmp, image::ImageFormat::Png)?;
@@ -627,4 +745,26 @@ impl Library {
         self.clean()?;
         Ok(retry)
     }
+}
+
+pub(crate) fn apply_detection(
+    db: &Connection,
+    id: i64,
+    source: Option<&str>,
+    reason: &str,
+) -> Result<()> {
+    let label = if let Some(stem) = source {
+        let saved: Option<String> = db
+            .query_row(
+                "SELECT label FROM app_names WHERE source=?1",
+                [stem.to_lowercase()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Some(saved.unwrap_or_else(|| crate::context::display_name(stem).to_owned()))
+    } else {
+        None
+    };
+    db.execute("UPDATE shots SET detected_app=?1,app_name=?2,app_reason=?3,app_source=CASE WHEN ?1 IS NULL THEN 'unknown' ELSE 'estimated' END WHERE id=?4 AND app_source='unknown'",params![source,label,reason,id])?;
+    Ok(())
 }

@@ -7,3 +7,6 @@
 /artifacts/
 
 .netlify/
+/tests/OcrProbe/bin/
+/tests/OcrProbe/obj/
+__pycache__/

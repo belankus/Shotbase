@@ -7,12 +7,13 @@ Organize screenshots locally on **Windows 11 x64**. Shotbase watches your folder
 ## Get started
 
 1. [Download Shotbase](https://github.com/belankus/Shotbase/releases). Choose the **MSI** installer or extract the entire **portable ZIP**.
-2. The v0.1.2 preview 3 build is unsigned by default. Before opening it, use PowerShell’s `Get-FileHash` to compare the download with `SHA256SUMS.txt`.
+2. The v0.2.0 packages are unsigned. Before opening it, use PowerShell’s `Get-FileHash` to compare the download with `SHA256SUMS.txt`.
 3. Open Shotbase and press **Alt+S** to review the folders it watches.
 
 ## Find and organize screenshots
 
-- Press **Ctrl+F** to search by filename or app label. Text inside images isn’t searchable yet.
+- Press **Ctrl+F** to search filenames, app labels and indexed text. **Ctrl+K** opens Quick Search across folders.
+- Enable **Settings → Text recognition (OCR)** for new screenshots or the entire library. OCR starts off. Windows OCR works locally. [Optional Enhanced OCR](GUIDE.md#enhanced-ocr) uses PaddleOCR Mobile on individual images.
 - Mark favorites and group related screenshots into collections.
 - Press **F5** to rescan your folders. Double-click the tray icon to reopen the gallery.
 

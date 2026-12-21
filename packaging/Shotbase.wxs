@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Shotbase" Manufacturer="Shotbase contributors" Version="$(Version)"
+  <Package Name="Shotbase" Manufacturer="Bellawan Kusuma" Version="$(Version)"
            UpgradeCode="A225CE24-3DBA-4847-85FE-698A68E45171" Scope="perUser">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer Shotbase version is installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
@@ -14,6 +14,7 @@
     <CustomAction Id="RestoreLogin" BinaryRef="Lifecycle" ExeCommand="restore" Return="check" />
     <CustomAction Id="RemoveLogin" BinaryRef="Lifecycle" ExeCommand="remove" Return="check" />
     <CustomAction Id="ClearProfile" BinaryRef="Lifecycle" ExeCommand="clear" Return="check" />
+    <CustomAction Id="OpenGallery" BinaryRef="Lifecycle" ExeCommand="launch" Return="check" />
     <CustomAction Id="LaunchShotbase" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Shotbase.exe&quot;" Return="asyncNoWait" />
     <InstallExecuteSequence>
       <Custom Action="PrepareUpgrade" Before="InstallValidate" Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
@@ -21,8 +22,9 @@
       <Custom Action="RestoreLogin" After="InstallFinalize" Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
       <Custom Action="RemoveLogin" After="RestoreLogin" Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="ClearProfile" After="RemoveLogin" Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND REMOVEUSERDATA=&quot;1&quot;" />
-      <Custom Action="LaunchShotbase" After="ClearProfile" Condition="NOT Installed AND NOT REMOVE AND LAUNCHSHOTBASE=&quot;1&quot;" />
+      <Custom Action="LaunchShotbase" After="ClearProfile" Condition="NOT Installed AND NOT REMOVE AND UILevel &lt; 5 AND LAUNCHSHOTBASE=&quot;1&quot;" />
     </InstallExecuteSequence>
+    <Property Id="LaunchOnFinish" Value="1" />
     <Property Id="DefaultUIFont" Value="Body" />
     <UI>
       <TextStyle Id="Body" FaceName="Segoe UI" Size="9" />
@@ -30,14 +32,24 @@
       <Dialog Id="SetupDlg" Width="360" Height="198" Title="Shotbase Setup">
         <Control Id="Icon" Type="Icon" X="18" Y="16" Width="32" Height="32" FixedSize="yes" IconSize="32" Text="Brand"/>
         <Control Id="Title" Type="Text" X="58" Y="17" Width="285" Height="26" Text="{\Heading}Install Shotbase" />
-        <Control Id="Intro" Type="Text" X="20" Y="60" Width="320" Height="48" Text="Install or update Shotbase for your Windows account. Setup will close the installed gallery and tray agent. Your screenshots and library will stay in place." />
-        <Control Id="Start" Type="CheckBox" X="20" Y="116" Width="320" Height="22" Property="LAUNCHSHOTBASE" CheckBoxValue="1" Text="Open Shotbase after installation" />
+        <Control Id="Intro" Type="Text" X="20" Y="60" Width="320" Height="48" Text="Setup adds desktop and Start menu shortcuts for your account. During an update, Shotbase closes and keeps your screenshots and library." />
         <Control Id="Line" Type="Line" X="0" Y="150" Width="360" Height="1"/>
         <Control Id="Install" Type="PushButton" X="193" Y="163" Width="73" Height="22" Default="yes" Text="Install">
           <Publish Event="EndDialog" Value="Return"/>
         </Control>
         <Control Id="Cancel" Type="PushButton" X="273" Y="163" Width="70" Height="22" Cancel="yes" Text="Cancel">
           <Publish Event="EndDialog" Value="Exit"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="SuccessDlg" Width="360" Height="198" Title="Shotbase Setup">
+        <Control Id="Icon" Type="Icon" X="18" Y="16" Width="32" Height="32" FixedSize="yes" IconSize="32" Text="Brand"/>
+        <Control Id="Title" Type="Text" X="58" Y="17" Width="285" Height="26" Text="{\Heading}Installation complete" />
+        <Control Id="Intro" Type="Text" X="20" Y="60" Width="320" Height="48" Text="Open Shotbase from your desktop or the Start menu. Select Finish to close setup." />
+        <Control Id="Start" Type="CheckBox" X="20" Y="116" Width="320" Height="22" Property="LaunchOnFinish" CheckBoxValue="1" Text="Open Shotbase after installation" />
+        <Control Id="Line" Type="Line" X="0" Y="150" Width="360" Height="1"/>
+        <Control Id="Finish" Type="PushButton" X="273" Y="163" Width="70" Height="22" Default="yes" Cancel="yes" Text="Finish">
+          <Publish Event="DoAction" Value="OpenGallery" Condition="LaunchOnFinish = &quot;1&quot;" Order="1"/>
+          <Publish Event="EndDialog" Value="Return" Order="2"/>
         </Control>
       </Dialog>
       <Dialog Id="RemoveDlg" Width="360" Height="218" Title="Shotbase Setup">
@@ -65,6 +77,7 @@
         <Show Dialog="SetupDlg" After="CostFinalize" Condition="NOT Installed AND NOT REMOVE" />
         <Show Dialog="RemoveDlg" After="SetupDlg" Condition="Installed AND NOT REINSTALL" />
         <Show Dialog="ProgressDlg" Before="ExecuteAction" />
+        <Show Dialog="SuccessDlg" OnExit="success" Condition="NOT Installed AND NOT REMOVE" />
       </InstallUISequence>
     </UI>
     <StandardDirectory Id="LocalAppDataFolder">
@@ -73,8 +86,10 @@
       </Directory>
     </StandardDirectory>
 
+    <StandardDirectory Id="DesktopFolder"/>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="Shortcut">
+        <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="Shotbase" Target="[INSTALLFOLDER]Shotbase.exe" WorkingDirectory="INSTALLFOLDER" Icon="Shotbase.ico"/>
         <Shortcut Id="MenuLink" Name="Shotbase" Target="[INSTALLFOLDER]Shotbase.exe" WorkingDirectory="INSTALLFOLDER" Icon="Shotbase.ico"/>
         <RegistryValue Root="HKCU" Key="Software\Shotbase" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
       </Component>

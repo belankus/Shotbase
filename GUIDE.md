@@ -2,9 +2,11 @@
 
 Shotbase is a local Windows 11 screenshot organizer. A Rust tray agent watches folders, indexes PNG and JPEG files in SQLite and generates previews. The WinUI 3 gallery receives change notifications and reads the index over a local named pipe.
 
-## v0.1.2 preview 3
+## v0.2.0
 
-Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The default preview build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
+The MSI adds desktop and Start menu shortcuts. On the final screen, clear **Open Shotbase after installation** before selecting **Finish** to keep the app closed.
+
+Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The public v0.2.0 build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
 
 The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and Start Menu shortcuts. On the success screen, **Open Shotbase after installation** is checked by default. Clear it before clicking **Finish** to keep Shotbase closed. Uninstall from Windows Settings → Apps or reopen the same MSI. By default, the index, cache, backups and preferences remain in %LOCALAPPDATA%/Shotbase. In the interactive uninstall dialog, opt in to clear those files only if you no longer need collections, favorites and labels. The Inbox and original screenshots stay on disk. For unattended deployment the optional properties are LAUNCHSHOTBASE=1 on install and REMOVEUSERDATA=1 on uninstall. Leave both unset for a silent install without launching and an uninstall that keeps data. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
 
@@ -19,7 +21,7 @@ Use a short checkout path such as `C:\src\Shotbase`. Deep paths may prevent WinU
 From the repository root in PowerShell 7:
 
 ```powershell
-cargo build --locked --manifest-path engine/Cargo.toml
+cargo build --features ocr --locked --manifest-path engine/Cargo.toml
 dotnet build desktop/Shotbase.slnx -p:Platform=x64
 & (Get-Item desktop/bin/x64/Debug/*/win-x64/Shotbase.exe).FullName
 ```
@@ -32,11 +34,27 @@ Use **Space** on a focused checkbox to change the rule. Review the number of aff
 
 Use the **…** menu on a root to open it in Explorer, rescan just that root, expand or collapse all branches, or remove it from the library. Removing a root clears its index and exclusions. While a drive is offline, its cached entries remain available and browsing is disabled. Shotbase automatically checks for reconnection. **Retry** checks immediately.
 
-The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup (library.v1.backup.db, library.v2.backup.db library.v3.backup.db or library.v4.backup.db). Backups may retain file names and folder paths after you change exclusions. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup when migrating an older library to schema 8. Older versions cannot open schema 8. Keep a complete copy of your profile before upgrading. Backups can contain names, paths and recognized text even after exclusions or clearing. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
 
 ## Search and organize
 
-Press **Ctrl+F** in the gallery to search filenames and app labels. Every word must occur in either field, in any order and without regard to case. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
+## Text recognition and search
+
+OCR starts off. Choose **Settings → Text recognition (OCR)** and select new screenshots only or all screenshots. Windows OCR uses installed Windows language support. Bulk indexing normally waits for 60 seconds without keyboard or mouse activity, system CPU below 30% and AC power. Settings can change the idle and battery rules. Pause OCR separately from folder monitoring. Turn on persistent badges or hover over a thumbnail to see progress.
+
+Open a screenshot to extract, read or copy text. Recognized text is stored locally in the library database and can include sensitive information. Turning recognition off retains saved text for search. **Clear extracted text** deletes the current library’s OCR results and pending jobs and turns recognition off. Migration backups remain. Copying text uses the Windows clipboard, including any history or sync settings.
+
+**Ctrl+K** or **Quick Search** in the tray searches across all folders. Choose a result with the arrow keys and Enter or use **Show in gallery** to replace your filters.
+
+### Enhanced OCR
+
+For a one-time pass with PaddleOCR Mobile, install [uv](https://docs.astral.sh/uv/) and open PowerShell in the folder containing Shotbase.exe. Run `./Install-EnhancedOCR.ps1` as your usual Windows user. The MSI normally installs under `%LOCALAPPDATA%\Programs\Shotbase`. Setup needs internet to install managed Python 3.12, pinned dependencies and two hash-checked models. See THIRD-PARTY.md. Quit Shotbase from the tray, reopen it, enable text recognition and open an image. **Enhanced OCR** runs locally on demand and uses more memory. A successful result replaces saved text, including an empty result. **Run OCR again** returns to Windows OCR.
+
+MSI and portable builds share the optional component. To remove it, quit Shotbase and delete only `%LOCALAPPDATA%\ShotbaseEnhanced\ppocr-v5-0.2.0`. Uninstalling Shotbase leaves this separate environment and uv's shared cache and interpreter intact. Clearing recognized text is a separate action.
+
+### Gallery filters
+
+Press **Ctrl+F** in the gallery to search filenames, app labels and recognized text. Every word must match at least one field. OCR matches word prefixes. For example, `review CODE` finds `Code Review.png`. The sidebar selection and text search apply together. Use **Clear filters** to return to the whole library. The menu button beside the search field reveals the sidebar on narrow windows.
 
 The **Apps** sidebar ranks the five most frequent identified sources across the library. Select **Show all** to expand the list. **Applications** beside the search field includes Unknown. Both controls set the same filter. Click the **Apps** or **Collections** heading to collapse that section. App icons come from locally registered programs when available, with initials as a fallback.
 
@@ -55,6 +73,8 @@ Removed apps disappear from the picker. Referenced apps and manual mappings reta
 ## Application context (experimental)
 
 Use **Applications** to narrow a search, collection or favorites. In the inspector, **Edit app** assigns a manual label and **Clear app** records an explicit Unknown. Both survive rescans.
+
+When Shotbase knows the executable, **Apply name to** defaults to this screenshot and future captures from that executable name, even after restart. Programs sharing the same executable name share this rule. Choose **This screenshot only** to leave the rule unchanged, or choose the forget option and save to remove it. **Clear app** affects only this screenshot. Other existing screenshots keep their labels. Older manual labels and Unknown captures without a detected source cannot create rules. The first upgrade from schema 5 saves library.v5.backup.db before migrating through schema 6 to schema 8. Older builds cannot open the upgraded library.
 
 Estimates are off by default. Under **Settings → Application context**, choose **Estimate source apps**, enter any excluded executable names separated by commas, and save. Exclusions affect future estimates only. Images are still indexed unless their folder is excluded.
 
@@ -155,14 +175,14 @@ M14 exercises multi-word search, filters, preview actions, persistence across re
 
 ## Packaging and benchmarks
 
-For a signed build, run `pwsh -NoProfile -File packaging/Build.ps1 -Thumbprint $thumbprint -TimestampUrl $timestampUrl` with an authorized code signing certificate in CurrentUser/My and an HTTPS RFC 3161 endpoint. The Windows SDK x64 SignTool signs the gallery executable and DLL, Rust agent and MSI helper before packaging, then signs the MSI. The ZIP contains signed app files. Signing requires a valid timestamp and trusted signature. An invalid configuration stops the build. Signed outputs go to artifacts/signed-0.1.2-preview.3. Verify the final artifacts with `pwsh -NoProfile -File tests/Distribution.ps1 -Thumbprint $thumbprint`. Omit the thumbprint to check an unsigned build. Do not publish staging directories or test fixtures.
+For a signed build, run `pwsh -NoProfile -File packaging/Build.ps1 -Thumbprint $thumbprint -TimestampUrl $timestampUrl` with an authorized code signing certificate in CurrentUser/My and an HTTPS RFC 3161 endpoint. The Windows SDK x64 SignTool signs the gallery executable and DLL, Rust agent and MSI helper before packaging, then signs the MSI. The ZIP contains signed app files. Signing requires a valid timestamp and trusted signature. An invalid configuration stops the build. Signed outputs go to artifacts/signed-0.2.0. Verify the final artifacts with `pwsh -NoProfile -File tests/Distribution.ps1 -Thumbprint $thumbprint`. Omit the thumbprint to check an unsigned build. Do not publish staging directories or test fixtures.
 
-Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Distribute only the contents of artifacts/release-0.1.2-preview.3 after verification. The embedded setup helper builds with the Windows .NET Framework 4.x compiler. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
+Run `pwsh -NoProfile -File packaging/Build.ps1 -UpgradeFixture` from a clean checkout to build the Release agent, self-contained gallery, per-user MSI, ZIP and SHA256SUMS.txt. WiX 5.0.2 is installed locally in artifacts/tools. Distribute only the contents of artifacts/release-0.2.0 after verification. The embedded setup helper builds with the Windows .NET Framework 4.x compiler. The optional baseline is a minimal test MSI for upgrade testing. The actual schema migration is tested against a seeded v1 database. Run tests/Install.ps1 in a disposable Windows profile. tests/CleanAccount.ps1 requires explicit local administrator approval and creates then removes a temporary standard account.
 
 For T07, build the seed example and instrumented Release gallery. Use a fresh local NTFS directory. The 100,000-entry test creates 200,000 file links. Do not point these commands at a personal library.
 
 ```powershell
-cargo build --release --locked --manifest-path engine/Cargo.toml
+cargo build --release --features ocr --locked --manifest-path engine/Cargo.toml
 cargo build --example seed --locked --manifest-path engine/Cargo.toml
 dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o artifacts/bench -p:ShotbaseBenchmark=true
 $root=(New-Item -ItemType Directory "tests/.runs/perf-$([guid]::NewGuid())" -Force).FullName
@@ -179,4 +199,4 @@ MIT © 2026 Bellawan Kusuma. See [LICENSE](LICENSE), [contribution guidance](CON
 
 ## Prototype limits
 
-The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI receives the full metadata snapshot and displays pages of 60 results locally. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. OCR is planned. See shared/protocol for sample messages.
+The agent coalesces file events and reconciles directory metadata across monitored roots, reusing unchanged previews. A periodic scan covers missed events. The UI receives the full metadata snapshot and displays pages of 60 results locally. Large libraries, cloud placeholders, and network drives need further testing. A same-volume rename can preserve the file ID. Cross-volume transfers are indexed as new files. See shared/protocol for sample messages.

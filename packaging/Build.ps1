@@ -1,4 +1,4 @@
-param([switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl)
+param([switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot\.."
@@ -7,23 +7,33 @@ $signer=if($PSBoundParameters.ContainsKey('Thumbprint') -or $PSBoundParameters.C
     Get-ShotbaseSigner $Thumbprint $TimestampUrl
 }
 $version=([xml](Get-Content desktop/Shotbase.csproj -Raw)).Project.PropertyGroup.Version
+$cargoOptions=@('--features','ocr')
+$desktopOptions=@()
+$targetOptions=@()
+if($OcrValidation){
+    if($signer -or $UpgradeFixture){throw 'Validation packages are unsigned and use a real upgrade baseline'}
+    $version='0.2.0-validation.2'
+    $targetOptions=@('--target-dir','engine/target/ocr')
+    $desktopOptions=@('-p:AgentProfile=ocr/release',"-p:Version=$version",'--no-restore')
+}
 $msiVersion=$version.Split('-')[0]
 $tag="Shotbase-$version-x64"
 $stage=Join-Path $PWD "artifacts\stage-$([guid]::NewGuid())"
-$kind=if($signer){'signed'}else{'release'}
+$kind=if($OcrValidation){'validation'}elseif($signer){'signed'}else{'release'}
 $out=Join-Path $PWD "artifacts\$kind-$version"
 if((Test-Path "$out\$tag.msi") -or (Test-Path "$out\$tag.zip")){throw "Move the previous packages out of $out before rebuilding"}
 New-Item $out -ItemType Directory -Force | Out-Null
 if(!(Test-Path artifacts/tools/wix.exe)){
     dotnet tool install wix --version 5.0.2 --tool-path artifacts/tools
 }
-cargo build --manifest-path engine/Cargo.toml --release --locked
-dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o $stage -v:q
+cargo build --manifest-path engine/Cargo.toml --release --locked @cargoOptions @targetOptions
+dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o $stage -v:q @desktopOptions
 foreach($item in 'Shotbase.exe','shotbase-agent.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
     if(!(Test-Path "$stage\$item")){throw "Missing $item"}
 }
-Copy-Item LICENSE,README.md -Destination $stage
-$metadata=cargo metadata --manifest-path engine/Cargo.toml --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json -Depth 100
+Copy-Item LICENSE,README.md,GUIDE.md,packaging/Install-EnhancedOCR.ps1,packaging/enhanced.lock,packaging/THIRD-PARTY.md -Destination $stage
+& "$PSScriptRoot/RuntimeNotices.ps1" -Destination "$stage/Runtime-notices.txt"
+$metadata=cargo metadata --manifest-path engine/Cargo.toml --locked @cargoOptions --format-version 1 --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json -Depth 100
 $notices=foreach($pkg in $metadata.packages){
     if(!$pkg.source){continue}
     "$($pkg.name) $($pkg.version)  $($pkg.license)  $($pkg.repository)"

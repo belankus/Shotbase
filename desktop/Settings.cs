@@ -79,6 +79,7 @@ public sealed partial class Gallery
             SettingsScroll.ChangeView(null,0,null,true);
             UpdateSidebar();
         }
+        ScheduleOcr();
         Navigation.IsPaneOpen=wide==true;
         DispatcherQueue.TryEnqueue(()=>{if(InSettings)SettingsBack.Focus(FocusState.Programmatic);});
     }

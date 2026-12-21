@@ -10,9 +10,9 @@ using System.Threading;
 namespace Shotbase;
 
 record Entry(long Id, string Name, string Thumbnail, string Path, bool Favorite, string Stamp,
-             long FileTimeUtc, string TimeSource, string App, string AppSource, string AppReason);
+             long FileTimeUtc, string TimeSource, string App, string AppSource, string AppReason, string DetectedApp = null);
 record Album(long Id, string Name, long[] ShotIds);
-record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused, Album[] Collections, bool ContextEnabled, string ExcludedApps);
+record Listing(Entry[] Items, string[] Failed, string[] Roots, string[] Excluded, string[] Offline, bool Paused, Album[] Collections, bool ContextEnabled, string ExcludedApps, bool OcrSupported=false);
 class LibraryException(string message) : Exception(message);
 
 static class Agent

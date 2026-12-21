@@ -81,11 +81,23 @@ impl Monitor {
             if paused() || self.watches.contains_key(&p) || !crate::library::plain_dir(&p) {
                 continue;
             }
-            // A single dirty bit bounds the queue even when Explorer copies thousands of files.
+            #[cfg(feature = "ocr")]
+            let modified = self.lib.modified.clone();
+            // Coalesce directory bursts and keep a bounded set of overwrite hints.
             let mut watcher =
-                notify::recommended_watcher(|event: notify::Result<notify::Event>| {
+                notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
                     if let Ok(ref e) = event {
                         crate::context::created(e);
+                        #[cfg(feature = "ocr")]
+                        if e.kind.is_modify() && !paused() {
+                            let mut paths = modified.lock().unwrap();
+                            for path in &e.paths {
+                                if paths.len() >= 4096 {
+                                    break;
+                                }
+                                paths.insert(crate::library::key(path));
+                            }
+                        }
                     }
                     if !paused() && !matches!(event,Ok(ref e) if e.kind.is_access()) {
                         DIRTY.store(true, SeqCst)
@@ -116,6 +128,8 @@ impl Monitor {
             SCANNING.store(false, SeqCst);
             self.retry = outcome?;
         }
+        #[cfg(feature = "ocr")]
+        crate::ocr::wake();
         let snapshot = self.lib.snapshot()?;
         OFFLINE.store(
             snapshot["offline"] != json!([])
@@ -146,6 +160,13 @@ impl Monitor {
             }
             "catalog.get" | "catalog.sync" | "catalog.map" => {
                 return crate::catalog::request(self.lib.cache.parent().unwrap(), method, params);
+            }
+            #[cfg(feature = "ocr")]
+            "ocr.search" => return crate::ocr::search(&self.lib.db, params),
+            #[cfg(feature = "ocr")]
+            "ocr.configure" | "ocr.status" | "ocr.get" | "ocr.clear" | "ocr.retry"
+            | "ocr.pause" | "ocr.enqueue" | "ocr.rerun" | "ocr.enhance" => {
+                return crate::ocr::request(&mut self.lib.db, method, params);
             }
             "shots.list" => {}
             "library.snapshot" => return self.lib.snapshot(),
@@ -215,6 +236,8 @@ pub fn start(home: &Path) -> Result<()> {
     );
     crate::context::start(monitor.lib.preferences()?);
     *LIBRARY.lock().unwrap() = Some(monitor);
+    #[cfg(feature = "ocr")]
+    crate::ocr::start()?;
     thread::spawn(|| {
         let mut last = Instant::now();
         let mut pending = None;
@@ -267,4 +290,10 @@ pub fn start(home: &Path) -> Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(feature = "ocr")]
+pub(crate) fn with_db<T>(f: impl FnOnce(&mut rusqlite::Connection) -> Result<T>) -> Result<T> {
+    let mut lock = LIBRARY.lock().unwrap();
+    f(&mut lock.as_mut().unwrap().lib.db)
 }

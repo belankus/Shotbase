@@ -104,6 +104,7 @@ public sealed partial class Gallery
     void RenderPage()
     {
         UpdateStatus();
+        ScheduleOcr();
         var groups=ordered.Skip(page*PageSize).Take(PageSize).GroupBy(s=>s.Entry.FileTimeUtc>0?s.Local.Date:DateTime.MinValue)
             .Select(g=>new DayGroup{
                 Label=g.Key==localToday?"Today":g.Key==localToday.AddDays(-1)?"Yesterday":
