@@ -1,5 +1,8 @@
 name: Publish website
 on:
+  push:
+    branches: [main]
+    paths: ['website/**']
   release:
     types: [published]
   workflow_run:

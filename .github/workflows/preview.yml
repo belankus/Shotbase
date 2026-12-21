@@ -29,6 +29,11 @@ jobs:
       RUN_ID: ${{ inputs.run_id }}
       VERSION: ${{ inputs.version }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          path: source
       - name: Select successful main build and release notes
         shell: bash
         run: |
@@ -37,7 +42,8 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
           run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
           sha=$(jq -er 'select(.path == ".github/workflows/windows.yml" and .event == "push" and .head_branch == "main" and .conclusion == "success" and .head_repository.full_name == .repository.full_name) | .head_sha' <<<"$run")
-          test "$sha" = "$GITHUB_SHA"
+          git -C source merge-base --is-ancestor "$sha" "$GITHUB_SHA"
+          git -C source diff --quiet "$sha" "$GITHUB_SHA" -- . ':(exclude)website/**'
           echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/packaging/notes-$VERSION.md?ref=$GITHUB_SHA" > notes.md
           test -s notes.md
