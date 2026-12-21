@@ -143,6 +143,13 @@ static class Lifecycle
     [STAThread]
     static int Main(string[] args){
         try{
+            Guid product;
+            if(args.Length==2 && args[0]=="uninstall" && Guid.TryParse(args[1],out product)){
+                // Exit before removal so Windows Installer can delete this launcher.
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"msiexec.exe"),
+                    "/i "+product.ToString("B")+" REMOVE=ALL /qf"){UseShellExecute=false});
+                return 0;
+            }
             if(args.Length!=1)return 2;
             switch(args[0]){
                 case "launch":

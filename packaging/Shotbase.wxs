@@ -26,7 +26,9 @@
     </InstallExecuteSequence>
     <Property Id="LaunchOnFinish" Value="1" />
     <Property Id="DefaultUIFont" Value="Body" />
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
     <UI>
+      <EmbeddedUI Id="Signature" SourceFile="$(SetupUI)" />
       <TextStyle Id="Body" FaceName="Segoe UI" Size="9" />
       <TextStyle Id="Heading" FaceName="Segoe UI" Size="15" Bold="yes" />
       <Dialog Id="SetupDlg" Width="360" Height="198" Title="Shotbase Setup">
@@ -94,7 +96,23 @@
         <RegistryValue Root="HKCU" Key="Software\Shotbase" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
     </StandardDirectory>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="SettingsEntry" Guid="897136A3-11D9-475A-BE3D-A897BCFA9025">
+        <File Id="Uninstaller" Source="$(Helper)" Name="Shotbase.Uninstall.exe" />
+        <RegistryKey Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Shotbase">
+          <RegistryValue Name="DisplayName" Type="string" Value="Shotbase" KeyPath="yes" />
+          <RegistryValue Name="DisplayVersion" Type="string" Value="[ProductVersion]" />
+          <RegistryValue Name="Publisher" Type="string" Value="[Manufacturer]" />
+          <RegistryValue Name="DisplayIcon" Type="string" Value="[INSTALLFOLDER]Shotbase.exe" />
+          <RegistryValue Name="InstallLocation" Type="string" Value="[INSTALLFOLDER]" />
+          <RegistryValue Name="NoModify" Type="integer" Value="1" />
+          <RegistryValue Name="NoRepair" Type="integer" Value="1" />
+          <RegistryValue Name="UninstallString" Type="string" Value="&quot;[#Uninstaller]&quot; uninstall [ProductCode]" />
+        </RegistryKey>
+      </Component>
+    </DirectoryRef>
     <Feature Id="Main">
+      <ComponentRef Id="SettingsEntry"/>
       <ComponentRef Id="Shortcut"/>
       <Files Include="$(Payload)\**" Directory="INSTALLFOLDER">
         <Exclude Files="$(Payload)\**\*.pdb" />

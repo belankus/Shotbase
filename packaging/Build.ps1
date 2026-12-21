@@ -1,4 +1,4 @@
-param([switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl)
+param([switch]$SetupPreview,[switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot\.."
@@ -10,6 +10,11 @@ $version=([xml](Get-Content desktop/Shotbase.csproj -Raw)).Project.PropertyGroup
 $cargoOptions=@('--features','ocr')
 $desktopOptions=@()
 $targetOptions=@()
+if($SetupPreview){
+    if($OcrValidation -or $signer){throw 'Setup preview is unsigned'}
+    $version='0.2.1-setup.1'
+    $desktopOptions=@("-p:Version=$version")
+}
 if($OcrValidation){
     if($signer -or $UpgradeFixture){throw 'Validation packages are unsigned and use a real upgrade baseline'}
     $version='0.2.0-validation.2'
@@ -19,7 +24,7 @@ if($OcrValidation){
 $msiVersion=$version.Split('-')[0]
 $tag="Shotbase-$version-x64"
 $stage=Join-Path $PWD "artifacts\stage-$([guid]::NewGuid())"
-$kind=if($OcrValidation){'validation'}elseif($signer){'signed'}else{'release'}
+$kind=if($SetupPreview){'preview'}elseif($OcrValidation){'validation'}elseif($signer){'signed'}else{'release'}
 $out=Join-Path $PWD "artifacts\$kind-$version"
 if((Test-Path "$out\$tag.msi") -or (Test-Path "$out\$tag.zip")){throw "Move the previous packages out of $out before rebuilding"}
 New-Item $out -ItemType Directory -Force | Out-Null
@@ -42,16 +47,17 @@ $notices=foreach($pkg in $metadata.packages){
 $notices | Set-Content "$stage\Rust-notices.txt"
 $tool="$PWD\artifacts\tools\wix.exe"
 $helper="$stage-lifecycle.exe"
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 "/out:$helper" packaging\Lifecycle.cs
-foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe",$helper){
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /win32icon:assets\shotbase.ico "/out:$helper" packaging\Lifecycle.cs
+$ui=& "$PSScriptRoot/BuildUI.ps1" -Stage $stage
+foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe",$helper,$ui){
     Set-ShotbaseSignature $path $signer
 }
 if($UpgradeFixture){
     $old=New-Item -ItemType Directory "$stage-old"
     Copy-Item "$stage\Shotbase.exe",LICENSE -Destination $old
-    & $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d Version=0.0.99 -d "Payload=$old" -o artifacts/UpgradeFixture.msi
+    & $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d "SetupUI=$ui" -d Version=0.0.99 -d "Payload=$old" -o artifacts/UpgradeFixture.msi
 }
-& $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d "Version=$msiVersion" -d "Payload=$stage" -o "$stage.msi" -pdbtype none
+& $tool build packaging/Shotbase.wxs -arch x64 -d "Helper=$helper" -d "SetupUI=$ui" -d "Version=$msiVersion" -d "Payload=$stage" -o "$stage.msi" -pdbtype none
 Set-ShotbaseSignature "$stage.msi" $signer
 Copy-Item -LiteralPath "$stage.msi" -Destination "$out\$tag.msi"
 $zip="$out\$tag.zip"

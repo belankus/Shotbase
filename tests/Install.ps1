@@ -51,7 +51,9 @@ public class InstallerWindow {
      var cls=new StringBuilder(128);
      GetClassName(h,cls,128);
      SendMessage(h,13,512,text);
-     result[h]=cls.ToString()+":"+text.ToString().Replace("&","");
+     string kind=cls.ToString();
+     if(kind.StartsWith("WindowsForms10.BUTTON.")) kind="Button";
+     result[h]=kind+":"+text.ToString().Replace("&","");
      return true;
    };
    EnumWindows((h,unused)=>{
@@ -75,7 +77,7 @@ function Invoke-SetupDialog($msi,$log){
         $button=$controls | Where-Object {$_.Value -eq "Button:$action"}|Select-Object -First 1
         $box=$nodes.GetEnumerator()|Where-Object {$_.Value -like 'Button:Open Shotbase*' -or $_.Value -like 'Button:Also delete*'}|Select-Object -First 1
         if(!$button){continue}
-        if($action -eq 'Finish'){
+        if($action -eq 'Finish' -and $log -eq 'fresh'){
             if(!$box){continue}
             if([InstallerWindow]::State($box.Key) -ne 1){throw 'Launch must default to enabled on Finish'}
             if(Get-InstalledProcess Shotbase){throw 'Gallery launched before Finish'}
@@ -85,10 +87,18 @@ function Invoke-SetupDialog($msi,$log){
             [void][InstallerWindow]::PostMessage($box.Key,245,0,0)
             Start-Sleep -Milliseconds 350
             if([InstallerWindow]::State($box.Key) -ne 1){throw 'Could not select data removal'}
-        }elseif($box){throw 'Unexpected option on the initial dialog'}
+        }elseif($box -and $action -ne 'Yes'){throw 'Unexpected option on the initial dialog'}
         Start-Sleep -Milliseconds 600
         if(![InstallerWindow]::PostMessage($button.Key,245,0,0)){throw "Could not invoke $action"}
         "PASS interactive $action"
+        if($action -eq 'Yes'){
+            $action='Finish'
+            continue
+        }
+        if($action -eq 'Uninstall'){
+            $action='Yes'
+            continue
+        }
         if($action -eq 'Install'){
             $action='Finish'
             continue
@@ -196,7 +206,7 @@ try{
         $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
         if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
         if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
-        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.2.0*'}
+        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.2.1*'}
         if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike $expected){throw 'Wrong gallery version'}
         'PASS prior agent closed, startup and preferences retained, gallery updated'
         Invoke-Msi /i $Baseline downgrade

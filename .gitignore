@@ -10,3 +10,4 @@
 /tests/OcrProbe/bin/
 /tests/OcrProbe/obj/
 __pycache__/
+/packaging/obj/
