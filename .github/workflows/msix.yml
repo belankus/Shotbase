@@ -1,0 +1,50 @@
+name: Store MSIX
+on:
+  push:
+    paths-ignore: ['website/**']
+  pull_request:
+    paths-ignore: ['website/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - name: Test Store agent
+        working-directory: engine
+        run: cargo test --locked --features store --all-targets
+      - name: Build unsigned MSIX and validate payload and DPI
+        run: ./packaging/Build.ps1 -Store
+      - name: Verify Store OCR policy
+        run: ./tests/OcrAgent.ps1 -Agent ./engine/target/store/release/shotbase-agent.exe -Edition Store
+      - name: Verify submission files
+        id: package
+        run: |
+          $version = ([xml](Get-Content desktop/Shotbase.csproj -Raw)).Project.PropertyGroup.Version
+          $file = "artifacts/store-$version/Shotbase-$version-x64.msix"
+          $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          if ((Get-Content "$file.sha256" -Raw).Trim() -ne "$hash  $(Split-Path $file -Leaf)") {
+            throw 'Invalid MSIX checksum or filename'
+          }
+          "file=$file" >> $env:GITHUB_OUTPUT
+          "Shotbase $version x64 unsigned MSIX SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shotbase-store-x64
+          path: |
+            ${{ steps.package.outputs.file }}
+            ${{ steps.package.outputs.file }}.sha256
+          if-no-files-found: error
