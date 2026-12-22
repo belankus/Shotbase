@@ -272,6 +272,12 @@ fn queue_enhanced(db: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "store")]
+fn enhanced_runtime() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(feature = "store"))]
 fn enhanced_runtime() -> Option<PathBuf> {
     let path = match std::env::var_os("SHOTBASE_ENHANCED_PYTHON") {
         Some(python) => PathBuf::from(python),
@@ -288,6 +294,7 @@ fn enhanced_runtime() -> Option<PathBuf> {
     (path.is_absolute() && path.is_file()).then_some(path)
 }
 
+#[cfg(not(feature = "store"))]
 fn paddle(image: image::DynamicImage) -> Result<String> {
     use std::{
         io::Write,
@@ -448,6 +455,12 @@ fn recognize(job: &Job, engine: &mut Option<OcrEngine>) -> Outcome {
     }
     let hash = digest(&f).map_err(|_| "read")?;
     let image = library::decode(f, path).map_err(|_| "decode")?;
+    // An older package may have left an enhanced job in the durable queue.
+    #[cfg(feature = "store")]
+    if job.enhanced {
+        return Err("enhanced");
+    }
+    #[cfg(not(feature = "store"))]
     if job.enhanced {
         let text = paddle(image).map_err(|_| "enhanced")?;
         if !fs::metadata(path).is_ok_and(|m| library::stamp(&m) == job.stamp) {

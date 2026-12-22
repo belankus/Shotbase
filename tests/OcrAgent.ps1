@@ -1,4 +1,5 @@
-param([switch]$Battery,[string]$Agent="$PSScriptRoot\..\engine\target\ocr\debug\shotbase-agent.exe")
+param([switch]$Battery,[string]$Agent="$PSScriptRoot\..\engine\target\ocr\debug\shotbase-agent.exe",
+      [ValidateSet('Store','Desktop')][string]$Edition)
 $ErrorActionPreference='Stop'
 $exe=(Resolve-Path $Agent).Path
 $token="Shotbase-Ocr-$([guid]::NewGuid())"
@@ -47,10 +48,27 @@ function Start-OcrSampleAgent {
 if($Battery){
     Copy-Item "$PSScriptRoot\..\artifacts\ocr-comparison\dense-light.png" "$inbox\old.png"
 }else{New-OcrSample old 'Search screenshots'}
-$testProcess=Start-OcrSampleAgent
+$previousPython=$env:SHOTBASE_ENHANCED_PYTHON
+try {
+    # Provide an existing file for discovery only. Never invoke it for Desktop.
+    if($Edition){$env:SHOTBASE_ENHANCED_PYTHON="$inbox\old.png"}
+    $testProcess=Start-OcrSampleAgent
+} finally { $env:SHOTBASE_ENHANCED_PYTHON=$previousPython }
 try{
     $old=(Invoke-OcrTest shots.list).items[0].id
     if((Invoke-OcrTest ocr.status).mode -ne 'off'){throw 'Unsafe default'}
+    if($Edition){
+        $row=Invoke-OcrTest ocr.get @{shotId=$old}
+        if($row.enhancedAvailable -ne ($Edition -eq 'Desktop')){throw 'Wrong Enhanced OCR availability'}
+        if($Edition -eq 'Store'){
+            try {
+                $null=Invoke-OcrTest ocr.enhance @{shotId=$old}
+                throw 'Enhanced request accepted'
+            } catch { if($_.Exception.Message -notmatch 'Enhanced OCR unavailable'){throw} }
+        }
+        "PASS $Edition Enhanced OCR discovery and policy"
+        return
+    }
     if($Battery){
         function Read-BatterySample {
             $b=Get-CimInstance -Namespace root/wmi -ClassName BatteryStatus

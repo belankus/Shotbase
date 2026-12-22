@@ -46,7 +46,8 @@ static class Agent
         return result;
     }
     internal static readonly string Home = Environment.GetEnvironmentVariable("SHOTBASE_HOME")
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase");
+        ?? (Startup.Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase"));
     internal static readonly string Inbox = Path.Combine(Home, "Inbox");
     internal static readonly string Pipe = "Shotbase-" + WindowsIdentity.GetCurrent().User.Value +
         "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Home)))[..16];

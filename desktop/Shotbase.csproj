@@ -5,6 +5,7 @@
 <AgentProfile Condition="'$(Configuration)'=='Release'">release</AgentProfile>
 <AgentProfile Condition="'$(AgentProfile)'==''">debug</AgentProfile>
 <ApplicationIcon>../assets/shotbase.ico</ApplicationIcon>
+<ApplicationManifest>app.manifest</ApplicationManifest>
 <OutputType>WinExe</OutputType><TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
 <UseWinUI>true</UseWinUI><WindowsPackageType>None</WindowsPackageType>
 <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>

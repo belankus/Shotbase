@@ -77,14 +77,14 @@ public sealed partial class Gallery
             };
         RunOcrButton.Visibility=row.Status=="processing"?Visibility.Collapsed:Visibility.Visible;
         RunOcrButton.IsEnabled=true;
-        EnhancedButton.Visibility=ocr.Enabled && row.EnhancedAvailable && row.Status is not ("queued" or "processing")
+        EnhancedButton.Visibility=!Startup.Packaged && ocr.Enabled && row.EnhancedAvailable && row.Status is not ("queued" or "processing")
             ?Visibility.Visible:Visibility.Collapsed;
         EnhancedButton.IsEnabled=true;
     }
 
     async void EnhanceOcr(object sender,RoutedEventArgs e)
     {
-        if(Viewer.Visibility!=Visibility.Visible || previewResult?.EnhancedAvailable!=true || !ocr.Enabled)return;
+        if(Startup.Packaged || Viewer.Visibility!=Visibility.Visible || previewResult?.EnhancedAvailable!=true || !ocr.Enabled)return;
         EnhancedButton.IsEnabled=RunOcrButton.IsEnabled=false;
         OcrFeedback.Visibility=Visibility.Collapsed;
         await ReadOcr("ocr.enhance",new {shotId=ordered[cursor].Entry.Id});

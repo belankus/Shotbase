@@ -12,7 +12,9 @@ public partial class App : Application
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")>=0)
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")>=0 ||
+            (Startup.UseTask && Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs()?.Kind
+                == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask))
         {
             Agent.StartTray();
             Exit();

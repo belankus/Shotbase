@@ -52,6 +52,8 @@ Open a screenshot to extract, read or copy text. Recognized text is stored local
 
 ### Enhanced OCR
 
+The Microsoft Store edition uses Windows OCR only. Enhanced OCR is available in the MSI and portable editions.
+
 For a one-time pass with PaddleOCR Mobile, install [uv](https://docs.astral.sh/uv/) and open PowerShell in the folder containing Shotbase.exe. Run `./Install-EnhancedOCR.ps1` as your usual Windows user. The MSI normally installs under `%LOCALAPPDATA%\Programs\Shotbase`. Setup needs internet to install managed Python 3.12, pinned dependencies and two hash-checked models. See THIRD-PARTY.md. Quit Shotbase from the tray, reopen it, enable text recognition and open an image. **Enhanced OCR** runs locally on demand and uses more memory. A successful result replaces saved text, including an empty result. **Run OCR again** returns to Windows OCR.
 
 MSI and portable builds share the optional component. To remove it, quit Shotbase and delete only `%LOCALAPPDATA%\ShotbaseEnhanced\ppocr-v5-0.2.0`. Uninstalling Shotbase leaves this separate environment and uv's shared cache and interpreter intact. Clearing recognized text is a separate action.

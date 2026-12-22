@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Windows.Storage;
+using Windows.ApplicationModel;
 
 namespace Shotbase;
 
@@ -20,7 +21,8 @@ public sealed partial class Gallery : Window
         InitializeSettings();
         InitializeScanProgress();
         InitializeOcr();
-        StartupChoice.IsChecked=Startup.Enabled;
+        if(Startup.UseTask) UpdateStartup(false);
+        else StartupChoice.IsChecked=Startup.Enabled;
         ThemeChoice.SelectedIndex=(int)Root.RequestedTheme;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "shotbase.ico"));
         InitializeChrome();
@@ -32,8 +34,23 @@ public sealed partial class Gallery : Window
 #endif
     }
 
+    async void UpdateStartup(bool change)
+    {
+        StartupChoice.IsEnabled=false;
+        try {
+            var task=await StartupTask.GetAsync("ShotbaseTray");
+            if(change) {
+                if(StartupChoice.IsChecked==true) await task.RequestEnableAsync();
+                else task.Disable();
+            }
+            StartupChoice.IsChecked=task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+            StartupChoice.IsEnabled=task.State is StartupTaskState.Enabled or StartupTaskState.Disabled;
+        } catch(Exception ex) { ReportError(ex.Message); }
+    }
+
     void StartupChanged(object sender, RoutedEventArgs e)
     {
+        if(Startup.UseTask) { UpdateStartup(true); return; }
         try { Startup.Enabled=StartupChoice.IsChecked==true; }
         catch(Exception ex) {
             StartupChoice.IsChecked=Startup.Enabled;

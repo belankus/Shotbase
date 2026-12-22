@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="BellawanKusuma.Shotbase" Publisher="CN=DE222FB1-9C02-4967-AAA2-85B45E5B6171" Version="0.0.0.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>Shotbase</DisplayName>
+    <PublisherDisplayName>Bellawan Kusuma</PublisherDisplayName>
+    <Logo>Assets\Store50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources><Resource Language="en-US"/></Resources>
+  <Applications>
+    <Application Id="Shotbase" Executable="Shotbase.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Shotbase" Description="Organize and search screenshots locally"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Store150.png" Square44x44Logo="Assets\Store44.png"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="Shotbase.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="ShotbaseTray" Enabled="false" DisplayName="Shotbase"/>
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

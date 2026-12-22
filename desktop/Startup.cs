@@ -5,6 +5,16 @@ namespace Shotbase;
 
 static class Startup
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern int GetCurrentPackageFullName(ref uint length, IntPtr name);
+    internal static readonly bool Packaged = HasIdentity();
+    static bool HasIdentity()
+    {
+        uint length=0;
+        return GetCurrentPackageFullName(ref length, IntPtr.Zero)==122; // ERROR_INSUFFICIENT_BUFFER
+    }
+    internal static bool UseTask => Packaged && !Isolated;
+
     static string Link=>Path.Combine(Isolated?Agent.Home:Environment.GetFolderPath(Environment.SpecialFolder.Startup),"Shotbase Tray.lnk");
     // Isolated test profiles must never change the user's login configuration.
     static bool Isolated => Environment.GetEnvironmentVariable("SHOTBASE_HOME")!=null;

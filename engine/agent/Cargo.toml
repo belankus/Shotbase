@@ -18,6 +18,7 @@ windows-sys={version="0.61",features=[
 notify = { version = "8", default-features = false }
 
 [features]
+store = ["ocr"]
 ocr = ["dep:windows","dep:sha2","windows-sys/Win32_System_Power","windows-sys/Win32_System_SystemInformation"]
 
 [dependencies.sha2]
