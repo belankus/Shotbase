@@ -42,6 +42,7 @@ dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained
 foreach($item in 'Shotbase.exe','shotbase-agent.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
     if(!(Test-Path "$stage\$item")){throw "Missing $item"}
 }
+& "$PSScriptRoot/../tests/AgentRuntime.ps1" -Agent "$stage/shotbase-agent.exe"
 Copy-Item LICENSE,packaging/THIRD-PARTY.md -Destination $stage
 if(!$Store){
     Copy-Item README.md,GUIDE.md,packaging/Install-EnhancedOCR.ps1,packaging/enhanced.lock -Destination $stage

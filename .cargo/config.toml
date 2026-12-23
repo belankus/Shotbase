@@ -1,0 +1,4 @@
+# Both Windows packages must run without a system VC++ Redistributable.
+# Cargo also passes crt-static to cc for the bundled SQLite build.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
