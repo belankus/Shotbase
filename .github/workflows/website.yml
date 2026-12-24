@@ -30,13 +30,13 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Select the most recently published release, including previews
+      - name: Collect published releases for the homepage and archive
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -e 'add | map(select(.draft == false and .published_at != null)) | max_by(.published_at, .id)' > "$RUNNER_TEMP/release.json"
+            jq -e 'add | map(select(.draft == false and .published_at != null)) | sort_by(.published_at, .id) | reverse' > "$RUNNER_TEMP/release.json"
           node --test tests/website-release.test.mjs
           node .github/website-release.mjs "$RUNNER_TEMP/release.json"
       - name: Install Netlify CLI
@@ -52,14 +52,15 @@ jobs:
       - name: Verify published website
         run: |
           set -euo pipefail
-          for file in index.html tour.js translations.js; do
+          for file in index.html releases.html tour.js translations.js; do
             path="$file"
             if [[ "$file" == index.html ]]; then path=""; fi
+            if [[ "$file" == releases.html ]]; then path="releases"; fi
             echo "Checking $file"
             for attempt in {1..6}; do
               if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID&try=$attempt" -o "$RUNNER_TEMP/live"; then
                 # Netlify may append its public toolbar after the closing HTML tag.
-                if [[ "$file" == index.html ]]; then
+                if [[ "$file" == *.html ]]; then
                   hud='<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="734695ef-d99a-47f7-b18f-a00f87640b68" data-app-host="app.netlify.com" data-account-tier="free"></script>'
                   if [[ "$(tail -n 1 "$RUNNER_TEMP/live")" == "$hud" ]]; then
                     sed -i '$d' "$RUNNER_TEMP/live"

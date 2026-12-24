@@ -8,9 +8,15 @@ After you confirm **Add folder**, Settings shows the folder while Shotbase count
 
 ## Installation
 
-The MSI adds desktop and Start menu shortcuts. On the final screen, clear **Open Shotbase after installation** before selecting **Finish** to keep the app closed.
+### Microsoft Store
 
-Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The v0.3.0 GitHub build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
+[Install Shotbase from the Microsoft Store](https://apps.microsoft.com/detail/9NB48KCQLWFK) on Windows 11 24H2 or later (x64). Use the Store to check for updates. Features can arrive at different times on the Store and GitHub.
+
+The Store edition uses Windows OCR and keeps its own index, settings and collections. Adding the same screenshot folder to another edition does not transfer labels or favorites. Back up images in the Store Inbox before resetting or uninstalling the app. Windows may remove that folder with the app’s local data.
+
+### GitHub MSI and portable ZIP
+
+Windows 11 x64. [Download the MSI](https://github.com/belankus/Shotbase/releases) for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The v0.3.0 GitHub build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
 
 The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and Start Menu shortcuts. On the success screen, **Open Shotbase after installation** is checked by default. Clear it before clicking **Finish** to keep Shotbase closed. Uninstall from Windows Settings → Apps or reopen the same MSI. By default, the index, cache, backups and preferences remain in %LOCALAPPDATA%/Shotbase. In the interactive uninstall dialog, opt in to clear those files only if you no longer need collections, favorites and labels. The Inbox and original screenshots stay on disk. For unattended deployment the optional properties are LAUNCHSHOTBASE=1 on install and REMOVEUSERDATA=1 on uninstall. Leave both unset for a silent install without launching and an uninstall that keeps data. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
 

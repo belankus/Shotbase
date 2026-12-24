@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { renderRelease } from '../.github/website-release.mjs'
+import { renderRelease, renderArchive } from '../.github/website-release.mjs'
 
 const html = readFileSync(new URL('../website/index.html', import.meta.url), 'utf8')
 function fixture(version) {
@@ -35,4 +35,27 @@ test('capture guidance and Store privacy remain accessible after rendering', () 
   assert.ok(page.includes("href='/privacy'"))
   assert.match(privacy, /Optional capture preview/)
   assert.match(privacy, /clipboard history/)
+})
+
+const archive = readFileSync(new URL('../website/releases.html', import.meta.url), 'utf8')
+
+test('homepage retains Store and archive links after release updates', () => {
+  const page = renderRelease(html, fixture('1.0.0'))
+  assert.ok(page.includes('https://apps.microsoft.com/detail/9NB48KCQLWFK'))
+  assert.ok(page.includes("href='/releases'"))
+})
+
+test('archive shows published builds and only available assets', () => {
+  const stable = fixture('0.2.0')
+  const preview = fixture('0.1.2-preview.3')
+  preview.assets.pop()
+  const releases = [stable, preview, {...fixture('0.4.0'),draft:true},
+    {...fixture('0.5.0'),published_at:null}, fixture('0.6.0<script>')]
+  const page = renderArchive(archive, releases)
+  assert.equal(page.match(/<article>/g).length, 2)
+  assert.ok(page.includes('v0.1.2 Preview 3'))
+  assert.ok(page.includes('/download/v0.2.0/SHA256SUMS.txt'))
+  assert.ok(!page.includes('/download/v0.1.2-preview.3/SHA256SUMS.txt'))
+  assert.equal(renderArchive(page, releases), page)
+  assert.ok(!renderArchive(page, []).includes('<article>'))
 })
