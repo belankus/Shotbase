@@ -1,4 +1,4 @@
-param([switch]$SetupPreview,[switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl,[switch]$Store)
+param([switch]$SetupPreview,[switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl,[switch]$Store,[switch]$CaptureCandidate)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot\.."
@@ -25,13 +25,19 @@ $msiVersion=$version.Split('-')[0]
 $tag="Shotbase-$version-x64"
 $stage=Join-Path $PWD "artifacts\stage-$([guid]::NewGuid())"
 if($Store){
-    if($PSBoundParameters.Count -ne 1){throw 'Use -Store alone'}
+    if(@($PSBoundParameters.Keys | Where-Object { $_ -notin 'Store','CaptureCandidate' }).Count){throw 'Use -Store alone'}
     $cargoOptions=@('--features','store')
     $targetOptions=@('--target-dir','engine/target/store')
     $desktopOptions=@('-p:DebugType=None','-p:AgentProfile=store/release')
 }
 $kind=if($Store){'store'}elseif($SetupPreview){'preview'}elseif($OcrValidation){'validation'}elseif($signer){'signed'}else{'release'}
 $out=Join-Path $PWD "artifacts\$kind-$version"
+if($CaptureCandidate){
+    if($SetupPreview -or $OcrValidation -or $UpgradeFixture -or $signer){throw 'Use CaptureCandidate alone or with Store'}
+    $out=Join-Path $PWD "artifacts\g5\$kind-$version"
+    $desktopOptions+='-p:ShotbaseCaptureTest=false'
+    if(Test-Path "$out\$tag.msix"){throw "Existing candidate in $out"}
+}
 if((Test-Path "$out\$tag.msi") -or (Test-Path "$out\$tag.zip")){throw "Move the previous packages out of $out before rebuilding"}
 New-Item $out -ItemType Directory -Force | Out-Null
 if(!$Store -and !(Test-Path artifacts/tools/wix.exe)){

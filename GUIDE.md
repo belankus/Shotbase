@@ -16,6 +16,16 @@ The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and 
 
 **Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
 
+## Capture preview (experimental builds)
+
+In **Settings → Capture**, select **Enable capture preview**. With Shotbase running, press **Ctrl+Shift+4** or use the tray menu. Choose **Ctrl+Shift+5** or tray only if another program uses the shortcut. Drag a region on one SDR monitor. Press **F2** to hide the toolbar, **Ctrl+Z** to undo or **Esc** to cancel. Use **Redact** for sensitive content. Blur and pixelation can leave details recognizable.
+
+- **Library (Ctrl+L)** saves a PNG in the Windows Screenshots folder under **Shotbase**. Check the destination in Settings. When asked to add a folder, consider that Shotbase will also index existing images and subfolders. Pausing delays indexing. A cloud-synced folder may upload files independently.
+- **Save As (Ctrl+S)** creates a new file. Choose an unwatched folder to keep it out of the gallery. **Copy (Ctrl+C)** puts the edited image on the clipboard, where Windows history may retain it. **Share** opens Windows sharing. If Esc leaves the Share panel open, close the panel before returning to the editor.
+- With optional application context enabled, the agent temporarily records window bounds and executable names before the overlay. The editor sends the final region to the local agent on Library save. Attribution is an estimate. Overlapping windows or editing for more than 30 seconds can leave it unknown.
+
+To disable the preview, clear **Enable capture preview**. This leaves saved images and monitored folders in place. Before switching builds, exit Shotbase and back up your originals and library separately, including any images in the legacy Inbox.
+
 ## Build and run
 
 Tested on Windows 11 x64 with Visual Studio Community 2026, MSVC 14.52, Windows SDK 10.0.26100.0, Rust and Cargo 1.100.1 (stable MSVC), .NET SDK 11.0.101 and Windows App SDK 1.8.260921001. Install the C++ desktop and WinUI C# tools. The first build needs Cargo and NuGet access.
