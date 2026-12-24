@@ -1,0 +1,18 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Sandbox-only candidate. No per-user lifecycle or profile cleanup actions. -->
+  <Package Name="Shotbase G4 Candidate" Manufacturer="Bellawan Kusuma" Version="$(Version)"
+           UpgradeCode="074213D0-96DE-42EA-876A-437DAE2AAC95" Scope="perMachine">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer candidate is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+    <Property Id="USERINSTALL">
+      <RegistrySearch Id="LegacyShotbase" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Shotbase" Name="UninstallString" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT USERINSTALL" Message="Remove the current user's Shotbase installation before testing this candidate." />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Shotbase" />
+    </StandardDirectory>
+    <Feature Id="Main">
+      <Files Include="$(Payload)\**" Directory="INSTALLFOLDER" />
+    </Feature>
+  </Package>
+</Wix>
