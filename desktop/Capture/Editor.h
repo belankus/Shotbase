@@ -136,14 +136,10 @@ static void saveNew(const wchar_t* path,const std::vector<uint8_t>& data){
     }
 }
 
-static void blit(HDC dc,int x,int y,int w,int h,const void* data){
-    BITMAPINFO info{};
-    info.bmiHeader={sizeof(BITMAPINFOHEADER),w,-h,1,32,BI_RGB};
-    SetDIBitsToDevice(dc,x,y,w,h,0,0,0,h,data,&info,DIB_RGB_COLORS);
-}
 
 #include <fstream>
 #include "LibraryOutput.h"
+#include "SavedPreview.h"
 #include "ToolbarStyle.h"
 
 struct Editor {
@@ -155,6 +151,7 @@ struct Editor {
     enum Tool {Select=1,Redact,Undo,Redo,Save,Share,Cancel,Blur,Pixelate,Box,Copy,Library};
     static constexpr int order[]={Select,Redact,Blur,Pixelate,Box,Undo,Redo,Copy,Library,Save,Share,Cancel};
     std::wstring profile;
+    SavedPreview saved;
     Tool active=Select;
     Effect effect=Effect::Solid;
     std::array<HWND,12> buttons{};
@@ -207,18 +204,23 @@ struct Editor {
             case 6: case 9: shape=IDC_SIZENESW;break;
             case 64: shape=IDC_SIZEALL;break;
         }
-        if(!hidden && PtInRect(&bar,p)) shape=IDC_ARROW;
+        if(!hidden && !drag && PtInRect(&bar,p)) shape=IDC_ARROW;
         SetCursor(LoadCursorW(nullptr,shape));
     }
     void toggleBar(){
         hidden=!hidden;
         SetFocus(wnd);
-        for(auto b:buttons) ShowWindow(b,hidden?SW_HIDE:SW_SHOWNA);
-        ShowWindow(status,hidden?SW_HIDE:SW_SHOWNA);
         layout();
     }
 
+    HDC buffer{};
+    HBITMAP bitmap{};
+    HGDIOBJ previousBitmap{};
+    uint8_t* frame{};
     ~Editor(){
+        if(previousBitmap) SelectObject(buffer,previousBitmap);
+        if(bitmap) DeleteObject(bitmap);
+        if(buffer) DeleteDC(buffer);
         if(manager && token.value) manager.DataRequested(token);
         if(font) DeleteObject(font);
     }
@@ -227,17 +229,17 @@ struct Editor {
     void setup(HWND window){
         wnd=window;
         font=CreateFontW(-px(13),0,0,0,FW_MEDIUM,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-        const wchar_t* labels[]={L"&Select",L"&Redact",L"&Undo",L"Redo",L"Save &As",L"S&hare",L"&Cancel",L"Blur",L"Pixelate",L"Box",L"Copy",L"Library"};
+        const wchar_t* labels[]={L"&Select",L"&Redact",L"&Undo",L"Redo",L"Save &As",L"S&hare",L"&Cancel",L"Blur",L"Pixelate",L"Box",L"Copy",L"Save"};
         for(int id:order){
             int i=id-1;
-            buttons[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
+            buttons[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,
                 0,0,0,0,wnd,(HMENU)INT_PTR(i+1),nullptr,nullptr);
             check_pointer(buttons[i]);
             check_bool(SetWindowSubclass(buttons[i],hoverProc,i,(DWORD_PTR)this));
             SendMessageW(buttons[i],WM_SETFONT,(WPARAM)font,0);
         }
         style.setup(wnd,buttons,dpi);
-        status=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_CENTER|SS_CENTERIMAGE|SS_ENDELLIPSIS,
+        status=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|SS_CENTER|SS_CENTERIMAGE|SS_ENDELLIPSIS,
             0,0,0,0,wnd,nullptr,nullptr,nullptr);
         check_pointer(status);
         SendMessageW(status,WM_SETFONT,(WPARAM)font,0);
@@ -254,9 +256,13 @@ struct Editor {
         x=std::clamp(x,0,std::max(0,shot.width-w));
         y=std::clamp(y,0,std::max(0,shot.height-h));
         bar={x,y,x+w,y+h};
-        for(int i=0;i<12;i++)
-            MoveWindow(buttons[order[i]-1],x+gap+(i%cols)*cell,y+gap+(i/cols)*row,cell-gap,row-gap,TRUE);
-        MoveWindow(status,x+gap,y+h-px(30),w-gap*2,px(25),TRUE);
+        // Commit the whole toolbar in one window-manager operation.
+        auto batch=BeginDeferWindowPos(13);
+        auto flags=SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS|(hidden || drag?SWP_HIDEWINDOW:SWP_SHOWWINDOW);
+        for(int i=0;i<12 && batch;i++)
+            batch=DeferWindowPos(batch,buttons[order[i]-1],nullptr,x+gap+(i%cols)*cell,y+gap+(i/cols)*row,cell-gap,row-gap,flags);
+        if(batch)batch=DeferWindowPos(batch,status,nullptr,x+gap,y+h-px(30),w-gap*2,px(25),flags);
+        check_bool(batch && EndDeferWindowPos(batch));
         EnableWindow(buttons[Undo-1],doc.applied>0);
         EnableWindow(buttons[Redo-1],doc.applied<doc.masks.size());
         for(int id:{Redact,Save,Share,Blur,Pixelate,Box,Copy,Library}) EnableWindow(buttons[id-1],selected());
@@ -265,18 +271,65 @@ struct Editor {
         for(auto b:buttons) InvalidateRect(b,nullptr,FALSE);
         if(selected()) hint+=L"F2 toolbar   •   ";
         if(!note.empty()) hint=note;
-        else if(selected()) hint+=redact?L"Drag to apply  •  Arrows position  •  Enter apply":
+        else if(!IsRectEmpty(&pending)) hint+=L"Arrows position  •  Enter apply  •  S discard";
+        else if(selected()) hint+=redact?L"Drag to apply  •  Arrows position  •  Enter save":
             L"Arrows move  •  Shift resize  •  R redact  •  Enter save";
         SetWindowTextW(status,hint.c_str());
         InvalidateRect(wnd,nullptr,FALSE);
     }
-    void paint(HDC dc){
-        blit(dc,0,0,shot.width,shot.height,shot.pixels.get());
-        RECT r=doc.selection;
+    std::unique_ptr<uint8_t[]> dimmed;
+    void paint(HDC target,RECT dirty){
+        if(IsRectEmpty(&dirty))return;
+        if(!buffer){
+            buffer=CreateCompatibleDC(target);
+            check_pointer(buffer);
+            BITMAPINFO info{};
+            info.bmiHeader={sizeof(BITMAPINFOHEADER),shot.width,-shot.height,1,32,BI_RGB};
+            void* data{};
+            bitmap=CreateDIBSection(target,&info,DIB_RGB_COLORS,&data,nullptr,0);
+            check_pointer(bitmap);
+            previousBitmap=SelectObject(buffer,bitmap);
+            check_pointer(previousBitmap);
+            frame=static_cast<uint8_t*>(data);
+        }
+        auto dc=buffer;
+        // Cache the dimmed preview once. Document and every export read the original.
+        if(!dimmed){
+            const size_t count=size_t(shot.width)*shot.height*4;
+            dimmed=std::make_unique_for_overwrite<uint8_t[]>(count);
+            for(size_t i=0;i<count;i+=4){
+                for(int c=0;c<3;c++)
+                    dimmed[i+c]=uint8_t((shot.pixels[i+c]*65+50)/100);
+                dimmed[i+3]=255;
+            }
+        }
+        // Finish queued GDI work before writing directly into the top-down DIB.
+        GdiFlush();
+        RECT r=doc.selection,inside{};
+        IntersectRect(&inside,&dirty,&r);
+        Image edited{};
+        if(doc.applied && !IsRectEmpty(&inside))edited=doc.render();
+        for(int y=dirty.top;y<dirty.bottom;y++){
+            size_t row=size_t(y)*shot.width*4;
+            auto copyShade=[&](int left,int right){
+                if(left<right)memcpy(frame+row+4*left,dimmed.get()+row+4*left,4*(right-left));
+            };
+            if(y<inside.top || y>=inside.bottom){
+                copyShade(dirty.left,dirty.right);
+                continue;
+            }
+            copyShade(dirty.left,inside.left);
+            auto pos=row+4*inside.left;
+            auto src=doc.applied?edited.pixels.data()+4*(size_t(y-r.top)*edited.w+inside.left-r.left)
+                                :shot.pixels.get()+pos;
+            memcpy(frame+pos,src,4*width(inside));
+            copyShade(inside.right,dirty.right);
+        }
+        int saved=SaveDC(dc);
+        check_bool(saved!=0);
+        IntersectClipRect(dc,dirty.left,dirty.top,dirty.right,dirty.bottom);
         auto brush=GetSysColorBrush(COLOR_HIGHLIGHT);
         if(selected()){
-            auto image=doc.render();
-            blit(dc,r.left,r.top,image.w,image.h,image.pixels.data());
             InflateRect(&r,1,1);
             FrameRect(dc,&r,brush);
             int n=px(5);
@@ -289,7 +342,7 @@ struct Editor {
             }
         }
         if(redact && !IsRectEmpty(&pending)) DrawFocusRect(dc,&pending);
-        if(!hidden){
+        if(!hidden && !drag){
             style.background(dc,bar,dpi);
             if(width(bar)==12*px(74)+px(7)){
                 for(int col:{5,7,11}){
@@ -300,6 +353,8 @@ struct Editor {
                 }
             }
         }
+        RestoreDC(dc,saved);
+        check_bool(BitBlt(target,dirty.left,dirty.top,width(dirty),height(dirty),dc,dirty.left,dirty.top,SRCCOPY));
         shot.painted=true;
     }
     void down(POINT p){
@@ -311,11 +366,13 @@ struct Editor {
         drag=hit(p);
         if(redact && !PtInRect(&initial,p)){drag=0;return;}
         SetCapture(wnd);
+        if(!hidden)layout();
     }
     void move(POINT p){
         if(!drag) return;
         p.x=std::clamp(p.x,0L,bounds.right);
         p.y=std::clamp(p.y,0L,bounds.bottom);
+        RECT before=drag==32?pending:doc.selection;
         RECT r=initial;
         if(drag==32){
             auto box=ordered(anchor,p);
@@ -332,7 +389,12 @@ struct Editor {
             }
             if(!IsRectEmpty(&r)) doc.selection=r;
         }
-        InvalidateRect(wnd,nullptr,FALSE);
+        RECT after=drag==32?pending:doc.selection;
+        if(EqualRect(&before,&after))return;
+        RECT dirty{};
+        UnionRect(&dirty,&before,&after);
+        InflateRect(&dirty,px(5)+2,px(5)+2);
+        InvalidateRect(wnd,&dirty,FALSE);
     }
     void apply(){
         if(!doc.add(pending,effect)) note=L"Draw inside the selection. Maximum 64 edits.";
@@ -348,7 +410,8 @@ struct Editor {
     }
 
     void save(){
-        wchar_t name[MAX_PATH]=L"Shotbase.png";
+        wchar_t name[MAX_PATH]{};
+        wcscpy_s(name,output::uniqueFile({}).c_str());
         OPENFILENAMEW file{sizeof(file)};
         file.hwndOwner=wnd;
         file.lpstrFilter=L"PNG image\0*.png\0";
@@ -367,8 +430,11 @@ struct Editor {
             note=L"Choose a new file ending in .png";
             return;
         }
-        saveNew(name,bytesOf(doc.render().png()));
-        note=L"PNG saved. Esc closes the editor.";
+        auto image=doc.render();
+        saved.path=name;
+        saved.name=saved.path.filename().native();
+        saveNew(name,bytesOf(image.png()));
+        saved.image=std::move(image);
     }
     transfer::DataPackage package(){
         auto stream=doc.render().png();
@@ -396,18 +462,13 @@ struct Editor {
         POINT origin{};
         check_bool(ClientToScreen(wnd,&origin));
         OffsetRect(&area,origin.x,origin.y);
-        auto state=output::prepare(profile,file,area,false);
-        if(state.GetNamedBoolean(L"consent")){
-            auto prompt=L"Monitor this folder and its subfolders? Existing images will also be indexed according to your OCR settings. Cloud folders may sync automatically.\n\n"+dir.native();
-            dialog=true;
-            int answer=MessageBoxW(wnd,prompt.c_str(),L"Add folder to Shotbase?",MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONQUESTION);
-            dialog=false;
-            if(answer!=IDYES){note=L"Cancelled. Edits kept.";return;}
-            state=output::prepare(profile,file,area,true);
-            require(!state.GetNamedBoolean(L"consent"));
-        }
-        output::publish(file,bytesOf(doc.render().png()));
-        note=state.GetNamedBoolean(L"paused")?L"Saved. Indexing paused.":L"Saved to Library folder. Indexing requested.";
+        auto image=doc.render();
+        saved.path=file;
+        saved.name=file.filename().native();
+        auto data=bytesOf(image.png());
+        require(!output::requestCapture(profile,file,area,false).GetNamedBoolean(L"consent"));
+        output::publish(file,data);
+        saved.image=std::move(image);
     }
     void command(int id){
         if(drag) return;
@@ -441,6 +502,7 @@ struct Editor {
             note=id==Library?L"Library unavailable. Check access and monitoring or use Save As.":
                  id==Copy?L"Clipboard unavailable. Retry Copy.":id==Share?L"Share unavailable. Use Save As. Edits kept.":L"Save failed. Try a new name in a writable folder.";
         }
+        if(!saved.image.pixels.empty()){PostQuitMessage(0);return;}
         SetFocus(wnd);
         layout();
     }
@@ -461,7 +523,7 @@ struct Editor {
         else if(k=='R') command(Redact);
         else if(k==VK_RETURN){
             if(redact && !IsRectEmpty(&pending)){apply();layout();}
-            else command(Save);
+            else command(Library);
         }else if(selected() && k>=VK_LEFT && k<=VK_DOWN){
             RECT& r=redact?pending:doc.selection;
             RECT limit=redact?doc.selection:bounds;
@@ -526,7 +588,7 @@ static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
             case WM_PAINT:{
                 PAINTSTRUCT ps{};
                 auto dc=BeginPaint(wnd,&ps);
-                try{e->paint(dc);}catch(...){PostQuitMessage(1);}
+                try{e->paint(dc,ps.rcPaint);}catch(...){PostQuitMessage(1);}
                 EndPaint(wnd,&ps);
                 return 0;
             }
@@ -544,7 +606,7 @@ static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
                 break;
             case WM_ACTIVATEAPP:
                 if(wp) e->sharing=false;
-                else if(!e->sharing && !e->dialog) PostQuitMessage(0);
+                else if(!e->sharing && !e->dialog && e->saved.image.pixels.empty()) PostQuitMessage(0);
                 break;
             case WM_POWERBROADCAST:
                 if(wp!=PBT_APMSUSPEND) break;

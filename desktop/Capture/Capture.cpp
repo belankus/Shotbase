@@ -171,12 +171,20 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
 #endif
         MSG msg{};
         while (GetMessageW(&msg,nullptr,0,0)>0) {
+            // Holding Enter must not publish multiple PNGs or save after applying an edit.
+            if(msg.message==WM_KEYDOWN && msg.wParam==VK_RETURN && (msg.lParam & (1L<<30))) continue;
             if(msg.message==WM_KEYDOWN && (msg.wParam==VK_ESCAPE || msg.wParam==VK_F2 || (msg.hwnd==wnd && msg.wParam!=VK_TAB) || GetKeyState(VK_CONTROL)<0)
                && editor.key(int(msg.wParam),GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0)) continue;
             if(!IsDialogMessageW(wnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         }
         WTSUnRegisterSessionNotification(wnd);
         DestroyWindow(wnd);
+        editor.saved.dpi=dpi;
+        editor.saved.show(instance,mi.rcWork);
+        if(editor.saved.open){
+            try{output::requestCapture(editor.profile,editor.saved.path,{},true);}
+            catch(...){MessageBoxW(nullptr,L"Screenshot saved. Could not open it in Shotbase.",L"Shotbase",MB_ICONWARNING);}
+        }
         return int(msg.wParam);
     } catch (...) {
 #ifdef CAPTURE_TEST

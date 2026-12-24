@@ -68,19 +68,25 @@ public sealed partial class Gallery
             if(folder==null)return;
             if(!Path.IsPathFullyQualified(folder.Path) || !Directory.Exists(folder.Path))
                 throw new IOException("Choose a local folder.");
-            Directory.CreateDirectory(Agent.Home);
-            var temp=CaptureDestination+".new";
-            File.WriteAllText(temp,folder.Path);
-            File.Move(temp,CaptureDestination,true);
-            CapturePath.Text=folder.Path;
+            var confirm=new ContentDialog {
+                XamlRoot=Root.XamlRoot,Title="Use this capture folder?",
+                Content=folder.Path+"\n\nShotbase will monitor this folder and index existing images and subfolders. The previous folder stays monitored until you remove it.",
+                PrimaryButtonText="Use folder",CloseButtonText="Cancel"
+            };
+            if(await confirm.ShowAsync()==ContentDialogResult.Primary)
+                await SetCaptureFolder(folder.Path);
         }catch(Exception ex){ReportError("Could not set the capture folder. "+ex.Message);}
     }
-    void ResetCaptureFolder(object sender,RoutedEventArgs e)
+    async System.Threading.Tasks.Task SetCaptureFolder(string path)
+    {
+        await Load("capture.destination",new {path});
+        CapturePath.Text=File.Exists(CaptureDestination)?File.ReadAllText(CaptureDestination):DefaultCapturePath();
+        if(folderState!=null)RenderFolders();
+    }
+    async void ResetCaptureFolder(object sender,RoutedEventArgs e)
     {
         try{
-            var path=DefaultCapturePath();
-            File.Delete(CaptureDestination);
-            CapturePath.Text=path;
+            await SetCaptureFolder("");
         }catch(Exception ex){ReportError("Choose a Screenshots folder. "+ex.Message);}
     }
     void OpenCaptureFolder(object sender,RoutedEventArgs e)

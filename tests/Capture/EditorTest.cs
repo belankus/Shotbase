@@ -65,19 +65,114 @@ class EditorTest {
             if(b.GetPixel(x,y).ToArgb()!=expected.ToArgb())throw new Exception("pixel "+x+","+y+" "+b.GetPixel(x,y));
         }
     }
-    static void Save(string path){
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string name);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h,out uint key,out byte alpha,out uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rectangle bounds);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action,uint param,out int enabled,uint flags);
+    static void CheckSaved(Process app,string mode){
+        IntPtr toast=IntPtr.Zero;
+        Wait(()=>!IsWindow(window) && (toast=FindWindow("Shotbase.Saved",null))!=IntPtr.Zero,"preview after "+mode);
+        Thread.Sleep(450);
+        var rect=AutomationElement.FromHandle(toast).Current.BoundingRectangle;
+        var work=Screen.PrimaryScreen.WorkingArea;
+        Assert(rect.Left>work.Width/2 && rect.Top>work.Height/2 && rect.Bottom<=work.Bottom && rect.Right<=work.Right,"preview position");
+        Assert(GetForegroundWindow()!=toast,"preview stole focus");
+        using(var b=new Bitmap((int)rect.Width,(int)rect.Height)){
+            using(var g=Graphics.FromImage(b))g.CopyFromScreen((int)rect.Left,(int)rect.Top,0,0,b.Size);
+            Assert(b.GetPixel(b.Width/2,b.Height*38/100).ToArgb()==Color.Black.ToArgb(),"preview mask");
+            b.Save(@"C:\Results\preview-"+mode+".png",System.Drawing.Imaging.ImageFormat.Png);
+        }
+        if(Environment.GetEnvironmentVariable("SHOTBASE_TEST_OPEN")=="1"){
+            bool close=mode=="SaveAs";
+            Cursor.Position=new Point((int)(rect.Left+rect.Width*(close?.93:.5)),(int)(rect.Top+rect.Height*(close?.77:.4)));
+            Thread.Sleep(90);
+            mouse_event(6,0,0,0,IntPtr.Zero);
+            Assert(app.WaitForExit(3500) && app.ExitCode==0,"click did not dismiss preview");
+            if(close){
+                Assert(Process.GetProcessesByName("Shotbase").Length==0,"dismiss launched gallery");
+                Console.WriteLine("PASS dismiss without launch");
+                return;
+            }
+            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),@"Screenshots\Shotbase");
+            var files=new DirectoryInfo(dir).GetFiles("Shotbase_*.png");
+            Array.Sort(files,(a,b)=>b.CreationTimeUtc.CompareTo(a.CreationTimeUtc));
+            string expected=files[0].Name;
+            Wait(()=>{
+                var windows=Process.GetProcessesByName("Shotbase");
+                if(windows.Length!=1 || windows[0].MainWindowHandle==IntPtr.Zero)return false;
+                var root=AutomationElement.FromHandle(windows[0].MainWindowHandle);
+                var label=root.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.AutomationIdProperty,"FileNameText"));
+                return label!=null && !label.Current.IsOffscreen && label.Current.Name==expected;
+            },"gallery preview "+expected);
+            Console.WriteLine("PASS "+mode+" opened "+expected);
+            return;
+        }
+        int enabled;
+        if(SystemParametersInfo(0x1042,0,out enabled,0) && enabled!=0){
+            bool faded=false,moved=false;
+            var clock=Stopwatch.StartNew();
+            while(IsWindow(toast) && clock.ElapsedMilliseconds<5800){
+                byte opacity;
+                uint key,flags;
+                Rectangle bounds;
+                if(GetLayeredWindowAttributes(toast,out key,out opacity,out flags) && opacity<245)faded=true;
+                if(GetWindowRect(toast,out bounds) && bounds.Left>rect.Left+1)moved=true;
+                Thread.Sleep(10);
+            }
+            Assert(faded && moved,"notification exit animation");
+            Console.WriteLine("PASS exit slide and fade");
+        }
+        Assert(app.WaitForExit(6000) && app.ExitCode==0,"preview timeout");
+        Console.WriteLine("PASS "+mode+" closed editor, masked preview bottom right, timeout");
+    }
+    static void Save(string path,bool success=false){
         Key("^s");
         Wait(()=>GetLastActivePopup(window)!=window && GetForegroundWindow()==GetLastActivePopup(window),"Save As dialog");
         Thread.Sleep(750);
         Key("^a");
         Key(path);
+        int animations;
+        Thread observer=null;
+        bool entered=false;
+        if(success && SystemParametersInfo(0x1042,0,out animations,0) && animations!=0){
+            observer=new Thread(()=>{
+                var clock=Stopwatch.StartNew();
+                var start=int.MinValue;
+                while(clock.ElapsedMilliseconds<4000){
+                    var handle=FindWindow("Shotbase.Saved",null);
+                    byte alpha;
+                    uint key,flags;
+                    Rectangle rect;
+                    if(handle!=IntPtr.Zero && GetWindowRect(handle,out rect) &&
+                        GetLayeredWindowAttributes(handle,out key,out alpha,out flags)){
+                        if(alpha<245)start=Math.Max(start,rect.Left);
+                        if(alpha==255 && start>rect.Left){entered=true;break;}
+                    }
+                    Thread.Sleep(8);
+                }
+            });
+            observer.Start();
+        }
         Key("{ENTER}");
+        if(observer!=null){
+            observer.Join();
+            Assert(entered,"notification entrance animation");
+            Console.WriteLine("PASS entrance slide and fade");
+        }
+        if(success)return;
         Wait(()=>GetForegroundWindow()==window,"return from save");
         Thread.Sleep(400);
     }
     [STAThread] static int Main(){
         if(Environment.UserName!="WDAGUtilityAccount" || !File.Exists(@"C:\G1\Pattern.exe"))return 1;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
+        bool library=Environment.GetEnvironmentVariable("SHOTBASE_LIBRARY_TEST")=="1";
+        foreach(var mode in library?new[]{"SaveAs","Save","Enter"}:new[]{"SaveAs","Regression"})
+            if(Run(mode)!=0)return 1;
+        return 0;
+    }
+    static int Run(string mode){
         Process app=null,pattern=null;
         try {
             var screen=Screen.PrimaryScreen.Bounds;
@@ -123,7 +218,41 @@ class EditorTest {
             Key("{F2}");
             Assert(!AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"F2 restore");
             Console.WriteLine("PASS F2 toolbar visibility");
-            Drag(0,0,230,170);
+            using(var b=ScreenArea(left,top,256,192)){
+                for(int y=0;y<192;y++)for(int x=0;x<256;x++)
+                    Assert(b.GetPixel(x,y).ToArgb()==Color.FromArgb((x*65+50)/100,(y*65+50)/100,((x^y)*65+50)/100).ToArgb(),"initial shade");
+            }
+            Console.WriteLine("PASS full initial shade across fixture");
+            Cursor.Position=new Point(left,top);
+            Thread.Sleep(80);
+            mouse_event(2,0,0,0,IntPtr.Zero);
+            try{
+                for(int i=0;i<120;i++){
+                    double phase=i*Math.PI/30;
+                    Cursor.Position=new Point(left+(int)(left*.90*Math.Cos(phase)),top+(int)(top*.90*Math.Sin(phase)));
+                    Thread.Sleep(8);
+                }
+                foreach(int end in new[]{230,135,215,150,230}){
+                    Cursor.Position=new Point(left+end,top+170);
+                    Thread.Sleep(140);
+                    Assert(AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"toolbar during drag");
+                    using(var b=ScreenArea(left,top,256,192)){
+                        for(int x=12;x<256;x++){
+                            if(Math.Abs(x-end)<12)continue;
+                            int r=x<end?x:(x*65+50)/100;
+                            Assert(b.GetPixel(x,65).R==r,"drag redraw at "+x+" edge "+end);
+                        }
+                    }
+                }
+            }finally{mouse_event(4,0,0,0,IntPtr.Zero);}
+            Thread.Sleep(240);
+            Assert(!AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"toolbar after drag");
+            Console.WriteLine("PASS alternating drag edges, no stale pixels, toolbar restored");
+            using(var b=ScreenArea(left,top,256,192)){
+                Assert(b.GetPixel(245,150).ToArgb()==Color.FromArgb(159,98,64).ToArgb(),"outside shade "+b.GetPixel(245,150));
+                Assert(b.GetPixel(120,80).ToArgb()==Color.FromArgb(120,80,120^80).ToArgb(),"inside shade");
+            }
+            Console.WriteLine("PASS outside dimmed 35%, inside unchanged");
             Drag(230,170,256,192);
             Drag(100,80,110,80);
             Drag(110,80,100,80);
@@ -174,11 +303,14 @@ class EditorTest {
                 Console.WriteLine("PASS Share preserved edited region");
             }
             string path=@"C:\G1\test"+DateTime.UtcNow.Ticks+".png";
-            Save(path);
-            Assert(File.Exists(path),"save output");
-            using(var b=new Bitmap(path))Pixels(b,true);
-            File.Copy(path,@"C:\Results\export.png",true);
-            Console.WriteLine("PASS saved PNG exact 49152 RGBA pixels");
+            if(mode=="SaveAs"){
+                Save(path,true);
+                CheckSaved(app,mode);
+                using(var b=new Bitmap(path))Pixels(b,true);
+                File.Copy(path,@"C:\Results\export.png",true);
+                Console.WriteLine("PASS saved PNG exact 49152 RGBA pixels");
+                return 0;
+            }
             if(library){
                 Assert(seq==GetClipboardSequenceNumber(),"implicit clipboard write");
                 Key("^c");
@@ -189,16 +321,11 @@ class EditorTest {
                     using(var b=new Bitmap(image))Pixels(b,true);
                 }
                 Console.WriteLine("PASS explicit Copy");
-                Key("^l");
-                Wait(()=>GetLastActivePopup(window)!=window,"folder consent");
-                Key("{ESC}");
-                Wait(()=>GetForegroundWindow()==window,"consent cancelled");
-                using(var b=ScreenArea(left,top,256,192))Pixels(b,true);
-                Key("^l");
-                Wait(()=>GetLastActivePopup(window)!=window,"retry consent");
-                Key("%y");
-                Wait(()=>GetForegroundWindow()==window,"consent accepted");
-                Thread.Sleep(1200);
+                if(mode=="Save"){
+                    Button(12);
+                    CheckSaved(app,mode);
+                    return 0;
+                }
                 Key("b"); Drag(0,0,100,100);
                 Key("p"); Drag(130,60,230,160);
                 Key("o"); Drag(90,60,210,155);
@@ -208,13 +335,12 @@ class EditorTest {
                     Assert(b.GetPixel(150,120)==b.GetPixel(159,129),"pixelation");
                     Assert(b.GetPixel(0,0).R==4,"blur");
                 }
-                Key("^l");
-                Thread.Sleep(1200);
-                Key("{ESC}");
-                Assert(app.WaitForExit(6000) && app.ExitCode==0,"exit");
-                Console.WriteLine("PASS mixed effects and consent flow");
+                Key("{ENTER}");
+                CheckSaved(app,mode);
+                Console.WriteLine("PASS mixed effects and Enter without dialog");
                 return 0;
             }
+            File.Copy(@"C:\Results\export.png",path);
             Key("^z");
             Save(path);
             using(var b=new Bitmap(path))Pixels(b,true);

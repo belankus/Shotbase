@@ -92,6 +92,9 @@ impl Library {
             }
             let tx = db.transaction()?;
             tx.execute_batch(include_str!("../migrate4.sql"))?;
+            if version == 0 {
+                tx.execute("UPDATE settings SET context_enabled=1", [])?;
+            }
             tx.commit()?;
         }
         if version < 5 {

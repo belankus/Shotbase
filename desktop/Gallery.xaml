@@ -286,6 +286,7 @@
           </ComboBox>
           <TextBlock x:Name="CaptureHint" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock Text="Save to Library" FontWeight="SemiBold"/>
+          <TextBlock Text="Automatically monitored. Change the capture folder before removing it from monitored folders." Style="{StaticResource HelpText}"/>
           <TextBlock x:Name="CapturePath" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
           <TextBlock Text="Choose a dedicated folder. Cloud folders may sync your images. Changing this location leaves existing files and monitored folders in place." TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="8">

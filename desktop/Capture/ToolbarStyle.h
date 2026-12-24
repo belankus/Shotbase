@@ -69,8 +69,8 @@ struct ToolbarStyle {
         if(!tips) return;
         static const wchar_t* hints[]={L"Select or move region (S)  •  Select all (Ctrl+A)",
             L"Draw a solid mask (R)  •  Apply keyboard mask (Enter)",L"Undo (Ctrl+Z)",L"Redo (Ctrl+Y)",
-            L"Save a new PNG (Ctrl+S)",L"Share the final PNG (Alt+H)",L"Cancel capture (Esc)",
-            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save to Library (Ctrl+L)"};
+            L"Save As (Ctrl+S)",L"Share the final PNG (Alt+H)",L"Cancel capture (Esc)",
+            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save (Enter or Ctrl+L)"};
         for(int i=0;i<12;++i){
             TOOLINFOW tool{TTTOOLINFOW_V2_SIZE};
             tool.hwnd=owner;
@@ -109,7 +109,7 @@ struct ToolbarStyle {
         const wchar_t* icons[]={L"\uE8B3",L"\uE91B",L"\uE7A7",L"\uE7A6",L"\uE792",L"\uE72D",L"\uE711",
             L"\uE7A3",L"\uE80A",L"\uE739",L"\uE8C8",L"\uE8B7"};
         const wchar_t* labels[]={L"Select",L"Redact",L"Undo",L"Redo",L"Save As",L"Share",L"Cancel",
-            L"Blur",L"Pixelate",L"Box",L"Copy",L"Library"};
+            L"Blur",L"Pixelate",L"Box",L"Copy",L"Save"};
         const int index=int(d.CtlID)-1;
         auto px=[dpi](int v){return MulDiv(v,dpi,96);};
         auto dc=d.hDC;

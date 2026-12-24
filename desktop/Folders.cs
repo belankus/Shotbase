@@ -94,12 +94,14 @@ public sealed partial class Gallery
         return button;
     }
 
+    bool ProtectsCapture(string path)=>!string.IsNullOrEmpty(CapturePath.Text) &&
+        (string.Equals(path,CapturePath.Text,StringComparison.OrdinalIgnoreCase)||Inside(CapturePath.Text,path));
     void RenderFolders(){
         int generation=++folderGeneration;
         Folders.Children.Clear();
         foreach(var root in folderState.Roots){
             var offline=folderState.Offline.Contains(root,StringComparer.OrdinalIgnoreCase);
-            var status=offline?"Offline":paused?"Paused":"Active";
+            var status=(offline?"Offline":paused?"Paused":"Active")+(ProtectsCapture(root)?" · Capture folder":"");
             var group=new StackPanel {Spacing=4,Margin=new Thickness(0,4,0,6)};
             var header=new Grid {ColumnSpacing=8};
             header.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
@@ -166,6 +168,7 @@ public sealed partial class Gallery
                     var excluded=listing.Excluded.Contains(dir,StringComparer.OrdinalIgnoreCase);
                     bool partial=listing.Excluded.Any(p=>Inside(p,dir));
                     var check=new CheckBox {IsChecked=excluded?false:partial?null:true,MinWidth=0,MinHeight=30,Padding=new Thickness(0)};
+                    if(!excluded && ProtectsCapture(dir))check.IsEnabled=false;
                     AutomationProperties.SetName(check,"Monitor "+Leaf(dir));
                     AutomationProperties.SetHelpText(check,DisplayPath(dir));
                     var row=new StackPanel {Orientation=Orientation.Horizontal,Spacing=6};
@@ -250,7 +253,7 @@ public sealed partial class Gallery
             });
             Action("Collapse all",!offline,()=>{Collapse(true);return Task.CompletedTask;});
             menu.Items.Add(new MenuFlyoutSeparator());
-            Action("Remove folder",true,()=>RemoveRoot(root));
+            Action(ProtectsCapture(root)?"Change capture folder to remove":"Remove folder",!ProtectsCapture(root),()=>RemoveRoot(root));
             more.Flyout=menu;
             if(!offline && Open()){
                 bool all=expandNext==root;

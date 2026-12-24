@@ -57,8 +57,20 @@ pub fn owns_capture(pid: u32) -> bool {
 }
 
 fn capture() {
-    if HOST.load(Ordering::Acquire) != 0 {
-        return;
+    let previous = HOST.load(Ordering::Acquire);
+    if previous != 0 {
+        // Dismiss only our own saved preview before the next frame is acquired.
+        unsafe {
+            let toast = FindWindowW(w!("Shotbase.Saved"), null_mut());
+            let mut pid = 0;
+            if toast.is_null() || GetWindowThreadProcessId(toast, &mut pid) == 0 || pid != previous
+            {
+                return;
+            }
+            if SendMessageTimeoutW(toast, WM_CLOSE, 0, 0, SMTO_ABORTIFHUNG, 300, null_mut()) == 0 {
+                return;
+            }
+        }
     }
     let evidence = crate::context::before_overlay();
     let result = env::current_exe().and_then(|path| {
@@ -76,7 +88,7 @@ fn capture() {
             std::thread::spawn(move || {
                 let _ = child.wait();
                 crate::context::end_native(pid);
-                HOST.store(0, Ordering::Release);
+                let _ = HOST.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
             });
         }
         Err(e) => eprintln!("Could not launch capture: {e}"),
@@ -140,7 +152,7 @@ pub fn signal(action: &str) -> bool {
     }
 }
 
-fn launch(action: &str) {
+pub(crate) fn launch(action: &str) {
     if !signal(action) {
         let path = env::current_exe().unwrap().with_file_name("Shotbase.exe");
         if let Err(e) = Command::new(path).arg(action).spawn() {

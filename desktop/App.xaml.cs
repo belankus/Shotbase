@@ -24,12 +24,15 @@ public partial class App : Application
         var open = new EventWaitHandle(false, EventResetMode.AutoReset, Agent.Pipe+"-open", out bool first);
         if (!first)
         {
-            open.Set();
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"saved")>=0){
+                using var saved=Signal("saved");
+                saved.Set();
+            }else open.Set();
             open.Dispose();
             Exit();
             return;
         }
-        var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit"), Signal("quick")};
+        var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit"), Signal("quick"), Signal("saved")};
         window = new Gallery();
         var queue = window.DispatcherQueue;
         var listener = new Thread(() =>
@@ -45,6 +48,7 @@ public partial class App : Application
         if (Array.IndexOf(Environment.GetCommandLineArgs(),"settings") >= 0)
             window.Settings();
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"quick")>=0)window.QuickSearch();
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"saved")>=0)window.OpenSaved();
     }
 
     static EventWaitHandle Signal(string name) =>
@@ -61,5 +65,6 @@ public partial class App : Application
         SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         if (command == 1) window.Settings();
         if (command == 4) window.QuickSearch();
+        if (command == 5) window.OpenSaved();
     }
 }

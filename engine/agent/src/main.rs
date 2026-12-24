@@ -38,7 +38,7 @@ fn serve(mut server: fs::File) -> Result<()> {
             .is_ok()
         {
             let mut request: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-            if request["method"] == "capture.prepare" {
+            if request["method"] == "capture.prepare" || request["method"] == "capture.open" {
                 request["client_pid"] = pipe::client_pid(&server).into();
             }
             let response = monitor::reply(request);

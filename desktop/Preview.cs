@@ -29,6 +29,52 @@ public sealed partial class Gallery
         return null;
     }
 
+    record SavedRequest(string Path);
+    int savedRevision;
+    ContentDialog savedDialog;
+
+    internal async void OpenSaved()
+    {
+        var token=++savedRevision;
+        savedDialog?.Hide();
+        try{
+            var (request,_)=await Agent.RequestAsync<SavedRequest>("capture.take",new {});
+            var path=request.Path;
+            if(string.IsNullOrEmpty(path))return;
+            // The file watcher may still be indexing a capture clicked immediately.
+            for(int attempt=0;attempt<25;attempt++){
+                if(closing || token!=savedRevision)return;
+                if(libraryReady && Root.IsLoaded){
+                    if(Viewer.Visibility==Visibility.Visible)ClosePreview();
+                    LeaveSettings(false);
+                    bool matches(Entry item)=>string.Equals(item.Path,path,StringComparison.OrdinalIgnoreCase);
+                    if(latest.Any(matches)){
+                        if(!ordered.Any(s=>matches(s.Entry)))ClearClick(null,null);
+                        int index=ordered.FindIndex(s=>matches(s.Entry));
+                        if(index>=0){
+                            if(page!=index/PageSize)ChangePage(index/PageSize-page);
+                            OpenPreview(ordered[index]);
+                            return;
+                        }
+                    }
+                    if(paused || folderState?.Roots.Any(r=>Inside(path,r))==false)break;
+                    if(attempt==5 || attempt==15)Rescan();
+                }
+                await System.Threading.Tasks.Task.Delay(120);
+            }
+            // Save As outside monitored roots or while paused. Do not import the folder.
+            var file=await StorageFile.GetFileFromPathAsync(path);
+            using var stream=await file.OpenReadAsync();
+            var bitmap=new BitmapImage{DecodePixelWidth=1600};
+            await bitmap.SetSourceAsync(stream);
+            if(closing || token!=savedRevision)return;
+            savedDialog=new ContentDialog{XamlRoot=Root.XamlRoot,Title=file.Name,CloseButtonText="Close",
+                Content=new Image{Source=bitmap,Stretch=Stretch.Uniform,MaxHeight=Root.ActualHeight*.65}};
+            await savedDialog.ShowAsync();
+        }catch(Exception ex){if(!closing && token==savedRevision)ReportError("Cannot open screenshot. "+ex.Message);}
+        finally{if(token==savedRevision)savedDialog=null;}
+    }
+
     void OpenShot(object sender,ItemClickEventArgs e)
     {
         if(e.ClickedItem is Shot shot)OpenPreview(shot);

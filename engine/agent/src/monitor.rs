@@ -70,19 +70,78 @@ fn fingerprint(value: &Value) -> u64 {
     h.finish()
 }
 pub(crate) struct Monitor {
+    pending_preview: Option<(PathBuf, std::time::Instant)>,
     lib: Library,
     watches: HashMap<PathBuf, RecommendedWatcher>,
     retry: bool,
     previous: u64,
 }
 
+fn default_capture() -> Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::*};
+    unsafe {
+        let mut ptr = std::ptr::null_mut();
+        let hr = SHGetKnownFolderPath(
+            &FOLDERID_Screenshots,
+            KF_FLAG_DONT_VERIFY as u32,
+            std::ptr::null_mut(),
+            &mut ptr,
+        );
+        ensure!(hr >= 0 && !ptr.is_null(), "Screenshots unavailable");
+        let mut len = 0;
+        while *ptr.add(len) != 0 {
+            len += 1;
+        }
+        let path = std::ffi::OsString::from_wide(std::slice::from_raw_parts(ptr, len));
+        CoTaskMemFree(ptr.cast());
+        Ok(PathBuf::from(path).join("Shotbase"))
+    }
+}
+
 impl Monitor {
+    fn destination(&self) -> Result<PathBuf> {
+        let config = self.lib.cache.parent().unwrap().join("capture-folder.txt");
+        if config.try_exists()? {
+            return Ok(PathBuf::from(std::fs::read_to_string(config)?));
+        }
+        default_capture()
+    }
+
+    fn cover(&mut self, dir: &Path) -> Result<()> {
+        use crate::library::{key, plain_dir};
+        ensure!(
+            dir.is_absolute() && plain_dir(dir),
+            "Capture folder unavailable"
+        );
+        let dest = key(dir);
+        ensure!(
+            !self
+                .lib
+                .exclusions()?
+                .iter()
+                .any(|p| dest.starts_with(key(p))),
+            "Include this folder before using it for captures"
+        );
+        if !self
+            .lib
+            .roots()?
+            .iter()
+            .any(|(_, p)| dest.starts_with(key(p)))
+        {
+            self.lib.configure("roots.add", dir)?;
+            rescan();
+        }
+        Ok(())
+    }
+
     pub(crate) fn open(home: &Path) -> Result<Self> {
         Ok(Self {
             lib: Library::open(home)?,
             watches: HashMap::new(),
             retry: false,
             previous: 0,
+            pending_preview: None,
         })
     }
     fn attach(&mut self) -> Result<()> {
@@ -160,6 +219,30 @@ impl Monitor {
         let params = &req["params"];
         let mut target = None;
         match method {
+            "capture.destination" => {
+                let config = self.lib.cache.parent().unwrap().join("capture-folder.txt");
+                let path = params["path"]
+                    .as_str()
+                    .ok_or_else(|| anyhow::anyhow!("Missing path"))?;
+                let dir = if path.is_empty() {
+                    default_capture()?
+                } else {
+                    PathBuf::from(path)
+                };
+                if path.is_empty() {
+                    std::fs::create_dir_all(&dir)?;
+                }
+                self.cover(&dir)?;
+                if path.is_empty() {
+                    if config.try_exists()? {
+                        std::fs::remove_file(config)?;
+                    }
+                } else {
+                    let tmp = config.with_extension("new");
+                    std::fs::write(&tmp, path)?;
+                    std::fs::rename(tmp, config)?;
+                }
+            }
             "roots.scan" => {
                 ensure!(!paused(), "Resume monitoring before scanning");
                 let path = Path::new(params["path"].as_str().unwrap_or_default());
@@ -182,6 +265,30 @@ impl Monitor {
             | "ocr.pause" | "ocr.enqueue" | "ocr.rerun" | "ocr.enhance" => {
                 return crate::ocr::request(&mut self.lib.db, method, params);
             }
+            "capture.open" => {
+                let pid = req["client_pid"].as_u64().unwrap_or_default() as u32;
+                ensure!(tray::owns_capture(pid), "Capture session ended");
+                let path = PathBuf::from(params["path"].as_str().unwrap_or_default());
+                ensure!(
+                    path.is_absolute()
+                        && path.is_file()
+                        && path
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("png")),
+                    "Saved PNG unavailable"
+                );
+                self.pending_preview = Some((path, std::time::Instant::now()));
+                tray::launch("saved");
+                return Ok(json!({}));
+            }
+            "capture.take" => {
+                let path = self
+                    .pending_preview
+                    .take()
+                    .filter(|(_, time)| time.elapsed().as_secs() < 60)
+                    .map(|(path, _)| path);
+                return Ok(json!({"path":path}));
+            }
             "capture.prepare" => {
                 let pid = req["client_pid"].as_u64().unwrap_or_default() as u32;
                 ensure!(tray::owns_capture(pid), "Capture session ended");
@@ -199,28 +306,11 @@ impl Monitor {
                         && crate::library::plain_dir(dir),
                     "Invalid capture path"
                 );
-                let key = crate::library::key;
-                let dest = key(dir);
                 ensure!(
-                    !self
-                        .lib
-                        .exclusions()?
-                        .iter()
-                        .any(|excluded| dest.starts_with(key(excluded))),
-                    "Folder excluded"
+                    crate::library::key(dir) == crate::library::key(&self.destination()?),
+                    "Capture folder changed"
                 );
-                let covered = self
-                    .lib
-                    .roots()?
-                    .iter()
-                    .any(|(_, root)| dest.starts_with(key(root)));
-                if !covered {
-                    if params["consent"] != true {
-                        return Ok(json!({"consent":true}));
-                    }
-                    self.lib.configure("roots.add", dir)?;
-                    rescan();
-                }
+                self.cover(dir)?;
                 self.attach()?;
                 crate::context::bind_native(pid, file, &params["area"]);
                 return Ok(json!({"consent":false,"paused":paused()}));
@@ -259,6 +349,14 @@ impl Monitor {
             }
             "roots.add" | "roots.remove" | "exclusions.add" | "exclusions.remove"
             | "exclusions.clear" => {
+                if matches!(method, "roots.remove" | "exclusions.add") {
+                    let path = Path::new(params["path"].as_str().unwrap_or_default());
+                    ensure!(
+                        !crate::library::key(&self.destination()?)
+                            .starts_with(crate::library::key(path)),
+                        "Change the capture folder first"
+                    );
+                }
                 self.lib.configure(
                     method,
                     Path::new(params["path"].as_str().unwrap_or_default()),
@@ -303,7 +401,18 @@ pub fn reply(req: Value) -> Value {
 }
 
 pub fn start(home: &Path) -> Result<()> {
-    let monitor = Monitor::open(home)?;
+    let mut monitor = Monitor::open(home)?;
+    // Isolated test profiles must never index the user's Pictures library.
+    if (std::env::var_os("SHOTBASE_HOME").is_none()
+        || home.join("capture-preview.enabled").exists())
+        && let Ok(dir) = monitor.destination()
+    {
+        if !home.join("capture-folder.txt").exists() {
+            let _ = std::fs::create_dir_all(&dir);
+        }
+        // Offline or excluded destinations must not prevent the gallery from opening.
+        let _ = monitor.cover(&dir);
+    }
     PAUSED.store(
         monitor
             .lib
