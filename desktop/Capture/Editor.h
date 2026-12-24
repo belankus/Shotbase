@@ -392,14 +392,18 @@ struct Editor {
     void library(){
         auto dir=output::folder();
         auto file=output::uniqueFile(dir);
-        auto state=output::prepare(profile,file,false);
+        RECT area=doc.selection;
+        POINT origin{};
+        check_bool(ClientToScreen(wnd,&origin));
+        OffsetRect(&area,origin.x,origin.y);
+        auto state=output::prepare(profile,file,area,false);
         if(state.GetNamedBoolean(L"consent")){
             auto prompt=L"Monitor this folder and its subfolders? Existing images will also be indexed according to your OCR settings. Cloud folders may sync automatically.\n\n"+dir.native();
             dialog=true;
             int answer=MessageBoxW(wnd,prompt.c_str(),L"Add folder to Shotbase?",MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONQUESTION);
             dialog=false;
             if(answer!=IDYES){note=L"Cancelled. Edits kept.";return;}
-            state=output::prepare(profile,file,true);
+            state=output::prepare(profile,file,area,true);
             require(!state.GetNamedBoolean(L"consent"));
         }
         output::publish(file,bytesOf(doc.render().png()));

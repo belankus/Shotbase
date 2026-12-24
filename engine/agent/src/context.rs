@@ -1,6 +1,8 @@
 //! Transient foreground evidence. Only the resulting label, source and reason reach SQLite.
 #[path = "hybrid.rs"]
 mod hybrid;
+#[path = "region.rs"]
+mod region;
 use crate::{library::key, monitor::paused};
 use hybrid::Pointer;
 use std::{
@@ -338,7 +340,7 @@ pub fn start(settings: (bool, String)) {
 pub(crate) struct NativeEvidence {
     when: Instant,
     generation: u64,
-    source: Evidence,
+    layers: Vec<(RECT, Evidence)>,
 }
 
 pub(crate) fn before_overlay() -> Option<NativeEvidence> {
@@ -348,22 +350,10 @@ pub(crate) fn before_overlay() -> Option<NativeEvidence> {
     }
     let when = Instant::now();
     state.expire(when);
-    let source = match foreground(&state.exclusions) {
-        Sample::Active(w) => state
-            .candidate(Some(when - Duration::from_secs(1)))
-            .and_then(|v| {
-                if v.id == w.id && v.name == w.name {
-                    Ok(v)
-                } else {
-                    Err("ambiguous")
-                }
-            }),
-        _ => Err("blocked"),
-    };
     Some(NativeEvidence {
         when,
         generation: state.generation,
-        source,
+        layers: region::snapshot(&state.exclusions),
     })
 }
 pub(crate) fn begin_native(pid: u32, evidence: Option<NativeEvidence>) {
@@ -378,7 +368,7 @@ pub(crate) fn end_native(pid: u32) {
         s.native = None;
     }
 }
-pub(crate) fn bind_native(pid: u32, path: &Path) {
+pub(crate) fn bind_native(pid: u32, path: &Path, area: &serde_json::Value) {
     let mut s = STATE.lock().unwrap();
     let now = Instant::now();
     s.expire(now);
@@ -389,7 +379,7 @@ pub(crate) fn bind_native(pid: u32, path: &Path) {
         .native
         .as_ref()
         .filter(|e| e.0 == pid)
-        .map(|e| e.1.source.clone())
+        .map(|e| region::resolve(&e.1.layers, area))
         .unwrap_or(Err("unobserved"));
     if let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) {
         s.pending.insert(

@@ -222,7 +222,7 @@ impl Monitor {
                     rescan();
                 }
                 self.attach()?;
-                crate::context::bind_native(pid, file);
+                crate::context::bind_native(pid, file, &params["area"]);
                 return Ok(json!({"consent":false,"paused":paused()}));
             }
             "shots.list" => {}

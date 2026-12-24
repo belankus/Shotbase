@@ -31,12 +31,16 @@ static fs::path folder(){
 
 // The agent validates the client PID, folder coverage and explicit consent.
 // The capture host never sends pixels or opens the library database.
-static JsonObject prepare(const std::wstring& profile,const fs::path& file,bool consent){
+static JsonObject prepare(const std::wstring& profile,const fs::path& file,RECT area,bool consent){
     wchar_t pid[20]{};
     auto n=GetEnvironmentVariableW(L"SHOTBASE_AGENT_PID",pid,20);
     require(n && n<20);
     auto name=L"\\\\.\\pipe\\"+profile;
     JsonObject params,request;
+    JsonArray bounds;
+    for(auto value:{area.left,area.top,area.right,area.bottom})
+        bounds.Append(JsonValue::CreateNumberValue(value));
+    params.Insert(L"area",bounds);
     params.Insert(L"path",JsonValue::CreateStringValue(file.native()));
     params.Insert(L"consent",JsonValue::CreateBooleanValue(consent));
     request.Insert(L"v",JsonValue::CreateNumberValue(1));
