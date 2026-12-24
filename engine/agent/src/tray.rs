@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     env, io,
     process::Command,
     ptr::null_mut,
@@ -11,7 +12,7 @@ use windows_sys::{
     Win32::{
         Foundation::*,
         System::{LibraryLoader::GetModuleHandleW, Threading::*},
-        UI::{Shell::*, WindowsAndMessaging::*},
+        UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
     w,
 };
@@ -44,7 +45,80 @@ const FOLDER: usize = 2;
 const RESCAN: usize = 3;
 const SETTINGS: usize = 4;
 const QUIT: usize = 5;
+const CAPTURE: usize = 9;
+const CAPTURE_SETTINGS: u32 = WM_APP + 4;
+thread_local! {
+    static CAPTURE_LABEL: RefCell<Option<&'static str>> = const { RefCell::new(None) };
+}
+static HOST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+pub fn owns_capture(pid: u32) -> bool {
+    pid != 0 && HOST.load(Ordering::Acquire) == pid
+}
+
+fn capture() {
+    if HOST.load(Ordering::Acquire) != 0 {
+        return;
+    }
+    let evidence = crate::context::before_overlay();
+    let result = env::current_exe().and_then(|path| {
+        Command::new(path.with_file_name("shotbase-capture.exe"))
+            .arg("--capture")
+            .arg(PROFILE.get().unwrap())
+            .env("SHOTBASE_AGENT_PID", std::process::id().to_string())
+            .spawn()
+    });
+    match result {
+        Ok(mut child) => {
+            let pid = child.id();
+            crate::context::begin_native(pid, evidence);
+            HOST.store(pid, Ordering::Release);
+            std::thread::spawn(move || {
+                let _ = child.wait();
+                crate::context::end_native(pid);
+                HOST.store(0, Ordering::Release);
+            });
+        }
+        Err(e) => eprintln!("Could not launch capture: {e}"),
+    }
+}
+
+fn reload_capture(hwnd: HWND) -> isize {
+    unsafe {
+        UnregisterHotKey(hwnd, CAPTURE as i32);
+    }
+    CAPTURE_LABEL.with_borrow_mut(|slot| *slot = None);
+    if env::var_os("SHOTBASE_CAPTURE_PREVIEW").as_deref() != Some("1".as_ref())
+        && !std::path::Path::new("capture-preview.enabled").is_file()
+    {
+        return 0;
+    }
+    let choice = std::fs::read_to_string("capture-shortcut.txt").unwrap_or_default();
+    let (key, label) = match choice.trim() {
+        "5" => (b'5', "Capture preview\tCtrl+Shift+5"),
+        "off" => {
+            CAPTURE_LABEL.with_borrow_mut(|slot| *slot = Some("Capture preview"));
+            return 1;
+        }
+        _ => (b'4', "Capture preview\tCtrl+Shift+4"),
+    };
+    let registered = unsafe {
+        RegisterHotKey(
+            hwnd,
+            CAPTURE as i32,
+            MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
+            key as u32,
+        )
+    };
+    CAPTURE_LABEL.with_borrow_mut(|slot| {
+        *slot = Some(if registered != 0 {
+            label
+        } else {
+            "Capture preview (shortcut unavailable)"
+        })
+    });
+    if registered != 0 { 1 } else { 2 }
+}
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -77,6 +151,7 @@ fn launch(action: &str) {
 
 fn dispatch(hwnd: HWND, id: usize) {
     match id {
+        CAPTURE if CAPTURE_LABEL.with_borrow(|label| label.is_some()) => capture(),
         OPEN => launch("open"),
         #[cfg(feature = "ocr")]
         QUICK => launch("quick"),
@@ -121,6 +196,10 @@ fn menu(hwnd: HWND) {
         for (id, label) in [
             (0, ""),
             (OPEN, "Open Shotbase"),
+            (
+                CAPTURE,
+                CAPTURE_LABEL.with_borrow(|label| label.unwrap_or("")),
+            ),
             #[cfg(feature = "ocr")]
             (QUICK, "Quick Search"),
             (FOLDER, "Open Screenshot Folder"),
@@ -130,6 +209,9 @@ fn menu(hwnd: HWND) {
             (SETTINGS, "Settings"),
             (QUIT, "Quit Shotbase"),
         ] {
+            if id == CAPTURE && label.is_empty() {
+                continue;
+            }
             AppendMenuW(
                 m,
                 if id == 0 {
@@ -216,6 +298,8 @@ fn register(hwnd: HWND) {
 // A hidden top-level window receives Explorer's broadcast even with the gallery closed.
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     match msg {
+        WM_HOTKEY if wp == CAPTURE => dispatch(hwnd, CAPTURE),
+        CAPTURE_SETTINGS => return reload_capture(hwnd),
         SCAN_PROGRESS => return monitor::progress(),
         TRAY => match lp as u32 {
             WM_LBUTTONDBLCLK => dispatch(hwnd, OPEN),
@@ -227,6 +311,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> is
             register(hwnd)
         }
         WM_DESTROY => {
+            unsafe { UnregisterHotKey(hwnd, CAPTURE as i32) };
             WINDOW.store(null_mut(), Ordering::Release);
             icon(hwnd, NIM_DELETE);
             unsafe { PostQuitMessage(0) }
@@ -271,6 +356,7 @@ pub fn run(name: String) -> anyhow::Result<()> {
             return Err(io::Error::last_os_error().into());
         }
         WINDOW.store(hwnd, Ordering::Release);
+        reload_capture(hwnd);
         register(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

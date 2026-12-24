@@ -18,13 +18,20 @@
 <header><a href="./"><img src="shotbase.svg" width="36" height="36" alt="">Shotbase</a></header>
 <main>
 <h1>Privacy policy</h1>
-<small>Microsoft Store edition · Bellawan Kusuma · Updated 22 December 2026</small>
+<small>Microsoft Store edition · Bellawan Kusuma · Updated 24 December 2026</small>
 <p>Shotbase organizes screenshots on your Windows PC. You can use it without an account.
 Shotbase does not upload your screenshots, search index or app inventory to the publisher.</p>
 <h2>Folders and background monitoring</h2>
 <p>Shotbase reads PNG and JPEG files in monitored folders and their included subfolders.
 It keeps file paths, timestamps, thumbnails, labels, favorites and collections in local app storage.
 Monitoring can continue after you close the gallery. Use the tray menu to pause monitoring or quit the app.</p>
+<h2>Optional capture preview</h2>
+<p>In builds that include Capture, the preview is off by default. When you start a capture, Shotbase temporarily holds an image of the selected monitor in memory so you can select and edit a region.
+Canceling closes the editor. It does not undo any earlier save, copy or share.</p>
+<p><strong>Library</strong> saves an edited PNG in the Shotbase subfolder of your Windows Screenshots folder unless you choose another destination.
+If you add a new monitored folder, Shotbase can also index existing images in that folder and its included subfolders.
+<strong>Save As</strong> lets you choose a file location. <strong>Copy</strong> places the edited image on the Windows clipboard, where clipboard history may retain it.
+<strong>Share</strong> opens the Windows sharing interface. If you send an image, the recipient or app you choose receives it.</p>
 <h2>Text recognition</h2>
 <p>Text recognition is off by default. When enabled, Windows OCR reads images on your device.
 Recognized text may include sensitive information. Turning OCR off keeps previously indexed text searchable.
@@ -35,13 +42,15 @@ Earlier database backups may still contain text. This edition does not use an ex
 display names, executable filenames and icons locally. This also happens with source estimation off.</p>
 <p>If you enable <strong>Estimate source apps</strong>, Shotbase briefly tracks the active app,
 window positions, the window under the pointer and screenshot shortcut activity to suggest a label.
-It stores the label and the reason for the match. It does not save window titles, keystroke history,
+For Capture, estimation also uses a temporary list of window bounds and executable names from before the editor opened.
+When you save to the library, the editor passes the selected region to the local agent. Source estimation can be wrong.
+Shotbase stores the label and the reason for the match. The estimation feature does not save window titles, keystroke history,
 clipboard contents or focus history. You can disable estimation or exclude applications in Settings.</p>
 <h2>Managing your data</h2>
 <p>Removing a folder or excluding a subfolder removes its entries from the active library and leaves the original files in place.
 Back up any images kept in the app’s own Inbox before resetting or uninstalling Shotbase.
 Windows may clear local app storage during either operation.</p>
-<p>Files in synced folders and text you copy to the Windows clipboard may sync according to your own settings.
+<p>Files in synced folders and images or text you copy to the Windows clipboard may sync according to your own settings.
 Microsoft handles Store downloads and updates under its own privacy terms.</p>
 <h2>Contact</h2>
 <p>Contact the maintainer through <a href="https://github.com/belankus/Shotbase/issues">Shotbase support on GitHub</a>.

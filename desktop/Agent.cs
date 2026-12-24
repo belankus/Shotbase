@@ -37,6 +37,13 @@ static class Agent
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SendMessageTimeoutW")]
     static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint message,nuint w,nint l,uint flags,uint timeout,out ulong result);
 
+    internal static int RefreshCapture()
+    {
+        var hwnd=FindWindow("Shotbase.Tray",Pipe);
+        return hwnd!=IntPtr.Zero && SendMessageTimeout(hwnd,0x8004,0,0,2,500,out var state)!=IntPtr.Zero
+            ? (int)state : -1;
+    }
+
     internal static ulong? ScanProgress()
     {
         var hwnd=FindWindow("Shotbase.Tray",Pipe);

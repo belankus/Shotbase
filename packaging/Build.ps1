@@ -1,4 +1,4 @@
-param([switch]$SetupPreview,[switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl,[switch]$Store)
+param([switch]$SetupPreview,[switch]$OcrValidation,[switch]$UpgradeFixture,[string]$Thumbprint,[uri]$TimestampUrl,[switch]$Store,[switch]$CaptureCandidate)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location "$PSScriptRoot\.."
@@ -25,13 +25,19 @@ $msiVersion=$version.Split('-')[0]
 $tag="Shotbase-$version-x64"
 $stage=Join-Path $PWD "artifacts\stage-$([guid]::NewGuid())"
 if($Store){
-    if($PSBoundParameters.Count -ne 1){throw 'Use -Store alone'}
+    if(@($PSBoundParameters.Keys | Where-Object { $_ -notin 'Store','CaptureCandidate' }).Count){throw 'Use -Store alone'}
     $cargoOptions=@('--features','store')
     $targetOptions=@('--target-dir','engine/target/store')
     $desktopOptions=@('-p:DebugType=None','-p:AgentProfile=store/release')
 }
 $kind=if($Store){'store'}elseif($SetupPreview){'preview'}elseif($OcrValidation){'validation'}elseif($signer){'signed'}else{'release'}
 $out=Join-Path $PWD "artifacts\$kind-$version"
+if($CaptureCandidate){
+    if($SetupPreview -or $OcrValidation -or $UpgradeFixture -or $signer){throw 'Use CaptureCandidate alone or with Store'}
+    $out=Join-Path $PWD "artifacts\g5\$kind-$version"
+    $desktopOptions+='-p:ShotbaseCaptureTest=false'
+    if(Test-Path "$out\$tag.msix"){throw "Existing candidate in $out"}
+}
 if((Test-Path "$out\$tag.msi") -or (Test-Path "$out\$tag.zip")){throw "Move the previous packages out of $out before rebuilding"}
 New-Item $out -ItemType Directory -Force | Out-Null
 if(!$Store -and !(Test-Path artifacts/tools/wix.exe)){
@@ -39,9 +45,11 @@ if(!$Store -and !(Test-Path artifacts/tools/wix.exe)){
 }
 cargo build --manifest-path engine/Cargo.toml --release --locked @cargoOptions @targetOptions
 dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o $stage -v:q @desktopOptions
-foreach($item in 'Shotbase.exe','shotbase-agent.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
+foreach($item in 'Shotbase.exe','shotbase-agent.exe','shotbase-capture.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
     if(!(Test-Path "$stage\$item")){throw "Missing $item"}
 }
+& "$PSScriptRoot/../tests/AgentRuntime.ps1" -Agent "$stage/shotbase-agent.exe"
+& "$PSScriptRoot/../tests/AgentRuntime.ps1" -Agent "$stage/shotbase-capture.exe"
 Copy-Item LICENSE,packaging/THIRD-PARTY.md -Destination $stage
 if(!$Store){
     Copy-Item README.md,GUIDE.md,packaging/Install-EnhancedOCR.ps1,packaging/enhanced.lock -Destination $stage
@@ -63,7 +71,7 @@ $tool="$PWD\artifacts\tools\wix.exe"
 $helper="$stage-lifecycle.exe"
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /win32icon:assets\shotbase.ico "/out:$helper" packaging\Lifecycle.cs
 $ui=& "$PSScriptRoot/BuildUI.ps1" -Stage $stage
-foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe",$helper,$ui){
+foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe","$stage\shotbase-capture.exe",$helper,$ui){
     Set-ShotbaseSignature $path $signer
 }
 if($UpgradeFixture){

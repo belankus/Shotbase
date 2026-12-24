@@ -68,3 +68,11 @@ pub fn finish(server: &File) {
         DisconnectNamedPipe(server.as_raw_handle());
     }
 }
+
+pub fn client_pid(server: &File) -> u32 {
+    let mut pid = 0;
+    if unsafe { GetNamedPipeClientProcessId(server.as_raw_handle(), &mut pid) } == 0 {
+        return 0;
+    }
+    pid
+}

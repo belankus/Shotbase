@@ -10,11 +10,21 @@ After you confirm **Add folder**, Settings shows the folder while Shotbase count
 
 The MSI adds desktop and Start menu shortcuts. On the final screen, clear **Open Shotbase after installation** before selecting **Finish** to keep the app closed.
 
-Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The public v0.2.0 build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
+Windows 11 x64. Download the MSI for a per-user install or extract the entire portable ZIP. Verify the file against SHA256SUMS.txt with `Get-FileHash` before opening it. The v0.3.0 GitHub build is unsigned. Both packages include .NET and the Windows App SDK. Setup requests a graceful exit from the installed copy before upgrading or uninstalling. Quit any portable copy separately before switching builds or clearing shared data. Keep your original screenshots outside the program directory.
 
 The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and Start Menu shortcuts. On the success screen, **Open Shotbase after installation** is checked by default. Clear it before clicking **Finish** to keep Shotbase closed. Uninstall from Windows Settings → Apps or reopen the same MSI. By default, the index, cache, backups and preferences remain in %LOCALAPPDATA%/Shotbase. In the interactive uninstall dialog, opt in to clear those files only if you no longer need collections, favorites and labels. The Inbox and original screenshots stay on disk. For unattended deployment the optional properties are LAUNCHSHOTBASE=1 on install and REMOVEUSERDATA=1 on uninstall. Leave both unset for a silent install without launching and an uninstall that keeps data. The portable build uses the same data directory. Back up the library before upgrading. Older agents may be unable to read an upgraded database.
 
 **Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
+
+## Capture preview (experimental builds)
+
+In **Settings → Capture**, select **Enable capture preview**. With Shotbase running, press **Ctrl+Shift+4** or use the tray menu. Choose **Ctrl+Shift+5** or tray only if another program uses the shortcut. Drag a region on one SDR monitor. Press **F2** to hide the toolbar, **Ctrl+Z** to undo or **Esc** to cancel. Use **Redact** for sensitive content. Blur and pixelation can leave details recognizable.
+
+- **Library (Ctrl+L)** saves a PNG in the Windows Screenshots folder under **Shotbase**. Check the destination in Settings. When asked to add a folder, consider that Shotbase will also index existing images and subfolders. Pausing delays indexing. A cloud-synced folder may upload files independently.
+- **Save As (Ctrl+S)** creates a new file. Choose an unwatched folder to keep it out of the gallery. **Copy (Ctrl+C)** puts the edited image on the clipboard, where Windows history may retain it. **Share** opens Windows sharing. If Esc leaves the Share panel open, close the panel before returning to the editor.
+- With optional application context enabled, the agent temporarily records window bounds and executable names before the overlay. The editor sends the final region to the local agent on Library save. Attribution is an estimate. Overlapping windows or editing for more than 30 seconds can leave it unknown.
+
+To disable the preview, clear **Enable capture preview**. This leaves saved images and monitored folders in place. Before switching builds, exit Shotbase and back up your originals and library separately, including any images in the legacy Inbox.
 
 ## Build and run
 

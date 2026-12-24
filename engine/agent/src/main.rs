@@ -37,7 +37,11 @@ fn serve(mut server: fs::File) -> Result<()> {
             .read_line(&mut line)
             .is_ok()
         {
-            let response = monitor::reply(serde_json::from_str(&line).unwrap_or_default());
+            let mut request: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            if request["method"] == "capture.prepare" {
+                request["client_pid"] = pipe::client_pid(&server).into();
+            }
+            let response = monitor::reply(request);
             let _ = writeln!(server, "{response}");
         }
         pipe::finish(&server);

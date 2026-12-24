@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><Platforms>x64</Platforms>
 <DefineConstants Condition="'$(ShotbaseBenchmark)'=='true'">$(DefineConstants);BENCHMARK</DefineConstants>
-<Version>0.2.2</Version>
+<Version>0.3.0</Version>
 <AgentProfile Condition="'$(Configuration)'=='Release'">release</AgentProfile>
 <AgentProfile Condition="'$(AgentProfile)'==''">debug</AgentProfile>
 <ApplicationIcon>../assets/shotbase.ico</ApplicationIcon>
@@ -15,4 +15,8 @@
   <Content Include="../assets/shotbase.ico;../assets/tray-active.ico;../assets/tray-paused.ico;../assets/shotbase.png" Link="Assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
 </ItemGroup>
 <ItemGroup><PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001"/></ItemGroup>
-<ItemGroup><None Include="../engine/target/$(AgentProfile)/shotbase-agent.exe" Link="shotbase-agent.exe" CopyToOutputDirectory="PreserveNewest"/></ItemGroup></Project>
+<ItemGroup><None Include="../engine/target/$(AgentProfile)/shotbase-agent.exe" Link="shotbase-agent.exe" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
+<Target Name="BuildCapture" AfterTargets="Build">
+  <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\packaging\BuildCapture.ps1&quot; -Destination &quot;$(TargetDir)shotbase-capture.exe&quot; -Instrument &quot;$(ShotbaseCaptureTest)&quot;" />
+</Target>
+</Project>
