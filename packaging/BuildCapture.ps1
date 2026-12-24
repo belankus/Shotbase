@@ -8,7 +8,7 @@ $source=Join-Path $PSScriptRoot '..\desktop\Capture\Capture.cpp'
 $object=Join-Path $env:TEMP "shotbase-$([guid]::NewGuid()).obj"
 $define=if($Instrument -eq 'true'){'/DCAPTURE_TEST'}else{''}
 try {
-    & cmd.exe /d /c "call `"$vars`" && cl /nologo /std:c++20 /EHsc /O2 /MT /DUNICODE $define `"$source`" /Fo:`"$object`" /Fe:`"$Destination`" /link /SUBSYSTEM:WINDOWS"
+    & cmd.exe /d /c "call `"$vars`" && cl /nologo /utf-8 /std:c++20 /EHsc /O2 /MT /DUNICODE $define `"$source`" /Fo:`"$object`" /Fe:`"$Destination`" /link /SUBSYSTEM:WINDOWS"
     if($LASTEXITCODE){throw 'Capture compilation failed'}
 } finally {
     if(Test-Path -LiteralPath $object){Remove-Item -LiteralPath $object}

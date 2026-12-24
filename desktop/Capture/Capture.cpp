@@ -1,3 +1,4 @@
+#define NOMINMAX
 #include <windows.h>
 #include <d3d11.h>
 #include <dwmapi.h>
@@ -118,33 +119,7 @@ static Snapshot take(HMONITOR monitor, RECT bounds) {
     throw std::runtime_error("WGC timeout");
 }
 
-static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp) {
-    if (msg==WM_NCCREATE)
-        SetWindowLongPtrW(wnd,GWLP_USERDATA,(LONG_PTR)reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
-    if (msg==WM_PAINT) {
-        auto& shot=*reinterpret_cast<Snapshot*>(GetWindowLongPtrW(wnd,GWLP_USERDATA));
-        PAINTSTRUCT paint{};
-        HDC dc=BeginPaint(wnd,&paint);
-        BITMAPINFO info{};
-        info.bmiHeader={sizeof(BITMAPINFOHEADER),shot.width,-shot.height,1,32,BI_RGB};
-        int rows=SetDIBitsToDevice(dc,0,0,shot.width,shot.height,0,0,0,shot.height,shot.pixels.get(),&info,DIB_RGB_COLORS);
-        SetTextAlign(dc,TA_CENTER);
-        constexpr wchar_t hint[]=L"Shotbase preview  -  Esc to close";
-        TextOutW(dc,shot.width/2,20,hint,_countof(hint)-1);
-        EndPaint(wnd,&paint);
-        shot.painted=rows==shot.height;
-        if (!shot.painted) PostQuitMessage(1);
-        return 0;
-    }
-    if (msg==WM_CLOSE || msg==WM_DISPLAYCHANGE || msg==WM_DPICHANGED || msg==WM_WTSSESSION_CHANGE ||
-        (msg==WM_POWERBROADCAST && wp==PBT_APMSUSPEND) || (msg==WM_ACTIVATEAPP && !wp) ||
-        (msg==WM_KEYDOWN && wp==VK_ESCAPE) || msg==WM_LBUTTONDOWN) {
-        PostQuitMessage(0);
-        return 0;
-    }
-    return DefWindowProcW(wnd,msg,wp,lp);
-}
-
+#include "Editor.h"
 #ifdef CAPTURE_TEST
 #include "../../tests/Capture/Probe.h"
 #endif
@@ -177,9 +152,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
         cls.lpfnWndProc=preview;
         cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
         check_bool(RegisterClassW(&cls));
-        auto wnd=CreateWindowExW(0,cls.lpszClassName,L"Shotbase Capture",WS_POPUP,mi.rcMonitor.left,mi.rcMonitor.top,
-            shot.width,shot.height,nullptr,nullptr,instance,&shot);
+        Editor editor{shot,dpi};
+        auto wnd=CreateWindowExW(0,cls.lpszClassName,L"Shotbase Capture",WS_POPUP|WS_CLIPCHILDREN,mi.rcMonitor.left,mi.rcMonitor.top,
+            shot.width,shot.height,nullptr,nullptr,instance,&editor);
         check_pointer(wnd);
+        editor.setup(wnd);
         check_bool(WTSRegisterSessionNotification(wnd,NOTIFY_FOR_THIS_SESSION));
         ShowWindow(wnd,SW_SHOW);
         SetForegroundWindow(wnd);
@@ -187,10 +164,16 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
         require(shot.painted);
         check_hresult(DwmFlush());
 #ifdef CAPTURE_TEST
-        probe(wnd,shot,dpi,start,acquired,GetTickCount64());
+        if(testing() && GetFileAttributesW(L"C:\\G1\\editor.test")!=INVALID_FILE_ATTRIBUTES)
+            editorProbe(editor);
+        else probe(wnd,shot,dpi,start,acquired,GetTickCount64());
 #endif
         MSG msg{};
-        while (GetMessageW(&msg,nullptr,0,0)>0) DispatchMessageW(&msg);
+        while (GetMessageW(&msg,nullptr,0,0)>0) {
+            if(msg.message==WM_KEYDOWN && (msg.wParam==VK_ESCAPE || (msg.hwnd==wnd && msg.wParam!=VK_TAB) || GetKeyState(VK_CONTROL)<0)
+               && editor.key(int(msg.wParam),GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0)) continue;
+            if(!IsDialogMessageW(wnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+        }
         WTSUnRegisterSessionNotification(wnd);
         DestroyWindow(wnd);
         return int(msg.wParam);

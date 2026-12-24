@@ -29,3 +29,13 @@ Run each line separately in the guest and check the corresponding transcript bef
 Use Run.ps1 -Trials 100 -Pairs -Native -Run native only for latency diagnosis. Its minimal preview skips export on cancel and has no interactive message loop. The application series exercises Escape in the packaged shotbase-capture.exe. Its WGC path uses D3D11 WARP, a staging texture, row-pitch-aware CPU readback and a Win32 window. deviceMs includes monitor and SDR checks, waitMs includes pool/session setup through first frame, copyMs covers readback and disposeMs includes teardown. The optional historical comparator has no breakdown. Each pair restarts the tray before its first shot. Both shots launch a fresh process. Timing ends after the preview calls DwmFlush. No disk cache flush. GPU counters are a sample after exit.
 
 Inside the guest run powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\Verify.ps1 C:\Results series for pixel, timing and p95 checks. Only the verified synthetic crop is written as PNG. Check DONE markers and package identity separately for smoke runs. Use unique run names to preserve failed attempts.
+
+## G2 interactive design check
+
+Use the same isolated guest and the matching instrumented capture host. Include EditorTest.cs, EditorTest.ps1, Pattern.cs and the instrumented shotbase-capture.exe in C:\Input. The desktop must be at least 936 by 600 physical pixels at 125% for the scenario screenshot. Leave the guest desktop visible while the driver owns focus.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\EditorTest.ps1 -CheckShare
+
+The driver copies the supplied test host over the guest portable copy, draws a simulated review window, checks UI Automation, sends mouse and keyboard input, writes a uniquely named PNG inside C:\G1 and verifies it against the screen fixture. It retries the same destination to check that an existing file survives. The optional Share check only dismisses the system surface or checks for a fallback. No recipient is selected. Test-only model checks use a marker removed in finally. Review model.log, editor.log, interaction.txt, editor.png and export.png. Keep previous results separately before repeating. The driver never runs on the host. Rerun the 100 paired hotkeys with this executable after the driver exits.
+
+Preview shortcuts include Ctrl+A for the entire monitor, S for selection, R for opaque masking, arrows to move, Shift+arrows to resize, Ctrl for a ten-pixel step, Enter to apply a pending keyboard mask, Ctrl+Z/Y, Ctrl+S for a new PNG and Esc to cancel. The selection does not move masks relative to the captured monitor. The 64-mask limit rejects another mask without dropping older ones.

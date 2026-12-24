@@ -30,6 +30,24 @@ class CapturePattern : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (Environment.GetEnvironmentVariable("SHOTBASE_EDITOR_SCENARIO")=="1")
+        {
+            int x=Width/2-440, y=Height/2-220;
+            var g=e.Graphics;
+            using(var title=new Font("Segoe UI",15,FontStyle.Bold))
+            using(var body=new Font("Segoe UI",11))
+            using(var paper=new SolidBrush(Color.FromArgb(244,247,250)))
+            using(var ink=new SolidBrush(Color.FromArgb(25,51,75)))
+            {
+                g.FillRectangle(paper,x,y,880,458);
+                g.FillRectangle(ink,x,y,880,64);
+                g.DrawString("Sample workspace     /     Design review",title,Brushes.White,x+24,y+14);
+                g.DrawString("Attachment  04",title,ink,x+24,y+125);
+                g.DrawString("Colour calibration\n\nSynthetic reference\n256 x 192 px",body,ink,x+24,y+174);
+                g.DrawString("Internal note",title,ink,x+620,y+125);
+                g.DrawString("Hide the middle band\nbefore sharing.\n\nStatus: Draft",body,ink,x+620,y+174);
+            }
+        }
         e.Graphics.DrawImageUnscaled(pattern,Width/2-128,Height/2-96);
         e.Graphics.DrawString("Shotbase    /    G1 synthetic pixel test",SystemFonts.CaptionFont,Brushes.White,50,40);
     }

@@ -72,3 +72,61 @@ static void probe(HWND wnd,Snapshot& s,UINT dpi,ULONGLONG start,ULONGLONG acquir
         <<","<<s.copied-s.frameReady<<","<<acquired-s.copied;
     check_bool(PostMessageW(wnd,mode=="cancel"?WM_KEYDOWN:WM_CLOSE,VK_ESCAPE,0));
 }
+
+// Guest-only checks exercise the real renderer and WinRT handoff without
+// opening a share target or persisting any pixels from the desktop.
+static void editorProbe(Editor& editor){
+    auto& s=editor.shot;
+    verify(s.pixels.get(),s.width,s.height,editor.dpi,false);
+    std::ofstream log("C:\\Results\\model.log");
+    int x=s.width/2-128,y=s.height/2-96;
+    auto& d=editor.doc;
+    d.selection={x,y,x+256,y+192};
+    auto original=d.render();
+    require(!d.add({x-20,y,x,y+60}));
+    require(d.add({x-4,y+20,x+80,y+60}));
+    auto expected=d.render();
+    for(int j=0;j<192;j++)for(int i=0;i<256;i++){
+        auto p=expected.pixels.data()+(j*256+i)*4;
+        bool mask=i<80 && j>=20 && j<60;
+        require(p[0]==(mask?0:(i^j)) && p[1]==(mask?0:j) && p[2]==(mask?0:i) && p[3]==255);
+    }
+    log<<"PASS clipping and opaque redaction"<<std::endl;
+    editor.command(Editor::Undo);
+    require(d.render().pixels==original.pixels);
+    editor.command(Editor::Redo);
+    require(d.render().pixels==expected.pixels);
+    auto check=[&](auto stream,auto const& pixels){
+        auto dec=BitmapDecoder::CreateAsync(stream).get();
+        auto actual=dec.GetPixelDataAsync(BitmapPixelFormat::Bgra8,BitmapAlphaMode::Straight,BitmapTransform(),
+            ExifOrientationMode::IgnoreExifOrientation,ColorManagementMode::DoNotColorManage).get().DetachPixelData();
+        require(std::equal(actual.begin(),actual.end(),pixels.begin(),pixels.end()));
+    };
+    check(d.render().png(),expected.pixels);
+    log<<"PASS undo redo PNG"<<std::endl;
+    auto view=editor.package().GetView();
+    auto bitmap=view.GetBitmapAsync().get().OpenReadAsync().get();
+    check(bitmap,expected.pixels);
+    log<<"PASS Windows DataPackage bitmap decoded, no target invoked"<<std::endl;
+    editor.command(Editor::Undo);
+    check(d.render().png(),original.pixels);
+    for(int i=0;i<64;i++)require(d.add(d.selection));
+    require(!d.add(d.selection) && d.applied==64 && d.masks.size()==64);
+    log<<"PASS history bound and redo invalidation"<<std::endl;
+    d.applied=0;
+    d.masks.clear();
+    UINT dpi=editor.dpi;
+    for(UINT n:{96,120,144,168,192}){
+        editor.dpi=n;
+        for(int left:{0,s.width-100})for(int top:{0,s.height-100}){
+            d.selection={left,top,left+100,top+100};
+            editor.layout();
+            auto b=editor.bar;
+            require(b.left>=0 && b.right<=s.width && b.top>=0 && b.bottom<=s.height);
+        }
+    }
+    editor.dpi=dpi;
+    d.selection={};
+    editor.layout();
+    log<<"PASS toolbar bounds 20 cases"<<std::endl;
+}
