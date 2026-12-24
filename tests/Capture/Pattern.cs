@@ -39,8 +39,18 @@ class CapturePattern : Form
             using(var paper=new SolidBrush(Color.FromArgb(244,247,250)))
             using(var ink=new SolidBrush(Color.FromArgb(25,51,75)))
             {
+                var theme=Environment.GetEnvironmentVariable("SHOTBASE_TEST_THEME");
+                if(theme=="dark"){
+                    paper.Color=Color.FromArgb(20,28,41);
+                    ink.Color=Color.FromArgb(207,221,243);
+                }
                 g.FillRectangle(paper,x,y,880,458);
-                g.FillRectangle(ink,x,y,880,64);
+                if(theme=="contrast"){
+                    using(var hatch=new System.Drawing.Drawing2D.HatchBrush(
+                        System.Drawing.Drawing2D.HatchStyle.DiagonalCross,Color.SlateGray,Color.LightSteelBlue))
+                        g.FillRectangle(hatch,x,y+306,880,152);
+                }
+                g.FillRectangle(Brushes.MidnightBlue,x,y,880,64);
                 g.DrawString("Sample workspace     /     Design review",title,Brushes.White,x+24,y+14);
                 g.DrawString("Attachment  04",title,ink,x+24,y+125);
                 g.DrawString("Colour calibration\n\nSynthetic reference\n256 x 192 px",body,ink,x+24,y+174);

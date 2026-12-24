@@ -125,8 +125,22 @@ static void editorProbe(Editor& editor){
             require(b.left>=0 && b.right<=s.width && b.top>=0 && b.bottom<=s.height);
         }
     }
+    log<<"PASS toolbar bounds 20 cases"<<std::endl;
+    // Extra cases are checked in physical coordinates at the guest DPI.
     editor.dpi=dpi;
+    for(RECT test:{RECT{0,0,1,1},RECT{1,1,s.width-1,s.height-1},RECT{0,0,s.width,s.height}}){
+        d.selection=test;
+        editor.layout();
+        for(auto button:editor.buttons){
+            RECT screen{};
+            check_bool(GetWindowRect(button,&screen));
+            MapWindowPoints(nullptr,editor.wnd,(POINT*)&screen,2);
+            require(screen.left>=0 && screen.right<=s.width && screen.top>=0 && screen.bottom<=s.height);
+        }
+    }
+    log<<"PASS selection extremes. Tooltips "<<SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)<<std::endl;
+    require(SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)==7);
+    log<<"PASS small, nearly full, full selection and 7 tooltip registrations"<<std::endl;
     d.selection={};
     editor.layout();
-    log<<"PASS toolbar bounds 20 cases"<<std::endl;
 }

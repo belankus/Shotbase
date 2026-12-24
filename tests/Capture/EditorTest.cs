@@ -105,7 +105,18 @@ class EditorTest {
             }
             Key("{TAB}");
             Assert(AutomationElement.FocusedElement.Current.ControlType==ControlType.Button,"Tab focus");
-            Console.WriteLine("PASS accessible buttons and Tab focus");
+            var first=AutomationElement.FocusedElement.Current.Name;
+            Assert(first=="Select","first focus "+first);
+            Key("{TAB}");
+            Assert(AutomationElement.FocusedElement.Current.Name=="Cancel","skip disabled buttons");
+            Key("+{TAB}");
+            Assert(AutomationElement.FocusedElement.Current.Name=="Select","reverse focus");
+            Console.WriteLine("PASS accessible buttons and Tab and Shift+Tab order");
+            Key("{F2}");
+            Assert(AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"F2 hide");
+            Key("{F2}");
+            Assert(!AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"F2 restore");
+            Console.WriteLine("PASS F2 toolbar visibility");
             Drag(0,0,230,170);
             Drag(230,170,256,192);
             Drag(100,80,110,80);
@@ -188,6 +199,12 @@ class EditorTest {
             Key("^z");
             using(var b=ScreenArea(left,top,256,192))Pixels(b,false);
             Console.WriteLine("PASS keyboard mask pending guard and undo");
+            Key("^a");
+            Key("{F2}");
+            using(var b=ScreenArea(left,top,256,192))Pixels(b,false);
+            Key("{F2}");
+            Assert(!AutomationElement.FromHandle(GetDlgItem(window,1)).Current.IsOffscreen,"fullscreen toolbar");
+            Console.WriteLine("PASS full screen selection and toolbar recovery");
             Key("{ESC}");
             Assert(app.WaitForExit(6000) && app.ExitCode==0,"exit");
             Assert(seq==GetClipboardSequenceNumber(),"clipboard changed");

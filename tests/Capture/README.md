@@ -39,3 +39,14 @@ Use the same isolated guest and the matching instrumented capture host. Include 
 The driver copies the supplied test host over the guest portable copy, draws a simulated review window, checks UI Automation, sends mouse and keyboard input, writes a uniquely named PNG inside C:\G1 and verifies it against the screen fixture. It retries the same destination to check that an existing file survives. The optional Share check only dismisses the system surface or checks for a fallback. No recipient is selected. Test-only model checks use a marker removed in finally. Review model.log, editor.log, interaction.txt, editor.png and export.png. Keep previous results separately before repeating. The driver never runs on the host. Rerun the 100 paired hotkeys with this executable after the driver exits.
 
 Preview shortcuts include Ctrl+A for the entire monitor, S for selection, R for opaque masking, arrows to move, Shift+arrows to resize, Ctrl for a ten-pixel step, Enter to apply a pending keyboard mask, Ctrl+Z/Y, Ctrl+S for a new PNG and Esc to cancel. The selection does not move masks relative to the captured monitor. The 64-mask limit rejects another mask without dropping older ones.
+
+## G2.1 floating toolbar
+
+Keep the G2 guest configuration, with ToolbarTest.ps1 and the latest matching EditorTest, Pattern and instrumented native binary in C:\Input. For a complete run including the binary and export hashes, paired hotkeys and cleanup, run ToolbarMatrix.ps1 in a fresh guest PowerShell with all scripts in C:\Input. For individual scenarios run these commands sequentially inside the prepared guest. A nonzero exit invalidates that run even if older PNGs exist.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme light
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme dark
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme contrast
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme system
+
+Each run stores evidence under C:\Results\<theme>. Light and dark exercise the gallery palettes against synthetic documents. Contrast selects the system-color rendering path over a busy background, without changing the operating system theme. Forced modes disable animation. System uses guest preferences. Verify the binary hash, seven registered tooltips, four corners at five DPIs, extreme selections, forward and reverse focus, F2 visibility, redaction and exact PNG output. Inspect the screenshots. Follow with the G1 paired series in a new guest PowerShell process. Full OS contrast themes, assistive technology and physical mixed-DPI hardware need separate coverage.

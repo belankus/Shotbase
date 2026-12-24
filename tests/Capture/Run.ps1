@@ -112,7 +112,8 @@ try{
 
  Write-Host "pattern=$h title=$($pattern.MainWindowTitle) PID=$($pattern.Id)"
  if(!$h.ToInt64()){throw 'No fixture'}
- $out="C:\Results\$Run.csv"
+ # Keep appends on the guest disk. Publish only once after the loop.
+ $out="C:\G1\$Run.csv"
  'iteration,trigger,mode,readyMs,exitMs,id,width,height,dpi,peakWS,privateBytes,packaged,startupMs,frameMs,previewMs,deviceMs,waitMs,copyMs,disposeMs' | Set-Content $out -Encoding ascii
  foreach($i in 1..$Trials){
   $mode=if($i -eq 1){'proof'}elseif($i%2){'success'}else{'cancel'}
@@ -193,6 +194,7 @@ try{
  Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 6 -ErrorAction SilentlyContinue | Where-Object Message -match 'Shotbase' | Format-List Message
 } finally {
  if($pattern -and !$pattern.HasExited){$pattern.Kill()}
+ if($out -and (Test-Path $out)){Copy-Item -LiteralPath $out -Destination "C:\Results\$Run.csv" -Force}
  if($tray -ne [IntPtr]::Zero){[void][KeysG1]::PostMessage($tray,273,5,0)}
  Stop-Transcript
 }

@@ -170,7 +170,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
 #endif
         MSG msg{};
         while (GetMessageW(&msg,nullptr,0,0)>0) {
-            if(msg.message==WM_KEYDOWN && (msg.wParam==VK_ESCAPE || (msg.hwnd==wnd && msg.wParam!=VK_TAB) || GetKeyState(VK_CONTROL)<0)
+            if(msg.message==WM_KEYDOWN && (msg.wParam==VK_ESCAPE || msg.wParam==VK_F2 || (msg.hwnd==wnd && msg.wParam!=VK_TAB) || GetKeyState(VK_CONTROL)<0)
                && editor.key(int(msg.wParam),GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0)) continue;
             if(!IsDialogMessageW(wnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         }

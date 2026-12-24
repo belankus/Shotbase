@@ -95,6 +95,8 @@ static void blit(HDC dc,int x,int y,int w,int h,const void* data){
     SetDIBitsToDevice(dc,x,y,w,h,0,0,0,h,data,&info,DIB_RGB_COLORS);
 }
 
+#include "ToolbarStyle.h"
+
 struct Editor {
     Snapshot& shot;
     UINT dpi;
@@ -110,6 +112,59 @@ struct Editor {
     std::wstring note;
     transfer::DataTransferManager manager{nullptr};
     winrt::event_token token{};
+    ToolbarStyle style;
+    bool hidden=false;
+    static LRESULT CALLBACK hoverProc(HWND button,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR ctx){
+        auto& e=*reinterpret_cast<Editor*>(ctx);
+        auto& skin=e.style;
+        if(msg==WM_MOUSEMOVE && skin.hot!=int(id)){
+            skin.hot=int(id);
+            skin.entered=GetTickCount64();
+            TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,button,0};
+            TrackMouseEvent(&track);
+            if(skin.motion) SetTimer(e.wnd,ToolbarStyle::timer,16,nullptr);
+            InvalidateRect(button,nullptr,FALSE);
+        }else if(msg==WM_MOUSELEAVE && skin.hot==int(id)){
+            skin.hot=-1;
+            InvalidateRect(button,nullptr,FALSE);
+        }
+        return DefSubclassProc(button,msg,wp,lp);
+    }
+    int hit(POINT p) const {
+        if(redact) return 32;
+        auto r=doc.selection;
+        if(!selected()) return 16;
+        int t=px(6);
+        RECT area=r;
+        InflateRect(&area,t,t);
+        if(!PtInRect(&area,p)) return 16;
+        int edges=(abs(p.x-r.left)<=t?1:abs(p.x-r.right)<=t?2:0) |
+                  (abs(p.y-r.top)<=t?4:abs(p.y-r.bottom)<=t?8:0);
+        return edges?edges:64;
+    }
+    void cursor(){
+        POINT p{};
+        GetCursorPos(&p);
+        ScreenToClient(wnd,&p);
+        auto shape=IDC_CROSS;
+        switch(drag?drag:hit(p)){
+            case 1: case 2: shape=IDC_SIZEWE;break;
+            case 4: case 8: shape=IDC_SIZENS;break;
+            case 5: case 10: shape=IDC_SIZENWSE;break;
+            case 6: case 9: shape=IDC_SIZENESW;break;
+            case 64: shape=IDC_SIZEALL;break;
+        }
+        if(!hidden && PtInRect(&bar,p)) shape=IDC_ARROW;
+        SetCursor(LoadCursorW(nullptr,shape));
+    }
+    void toggleBar(){
+        hidden=!hidden;
+        SetFocus(wnd);
+        for(auto b:buttons) ShowWindow(b,hidden?SW_HIDE:SW_SHOWNA);
+        ShowWindow(status,hidden?SW_HIDE:SW_SHOWNA);
+        layout();
+    }
+
     ~Editor(){
         if(manager && token.value) manager.DataRequested(token);
         if(font) DeleteObject(font);
@@ -118,14 +173,16 @@ struct Editor {
     bool selected() const {return !IsRectEmpty(&doc.selection);}
     void setup(HWND window){
         wnd=window;
-        font=CreateFontW(-px(14),0,0,0,FW_MEDIUM,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        font=CreateFontW(-px(13),0,0,0,FW_MEDIUM,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
         const wchar_t* labels[]={L"&Select",L"&Redact",L"&Undo",L"Redo",L"Save &As",L"S&hare",L"&Cancel"};
         for(int i=0;i<7;i++){
-            buttons[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_PUSHBUTTON,
+            buttons[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
                 0,0,0,0,wnd,(HMENU)INT_PTR(i+1),nullptr,nullptr);
             check_pointer(buttons[i]);
+            check_bool(SetWindowSubclass(buttons[i],hoverProc,i,(DWORD_PTR)this));
             SendMessageW(buttons[i],WM_SETFONT,(WPARAM)font,0);
         }
+        style.setup(wnd,buttons,dpi);
         status=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_CENTER|SS_CENTERIMAGE|SS_ENDELLIPSIS,
             0,0,0,0,wnd,nullptr,nullptr,nullptr);
         check_pointer(status);
@@ -134,12 +191,12 @@ struct Editor {
     }
     void layout(){
         auto r=doc.selection;
-        int gap=px(6), cell=px(88), row=px(38);
+        int gap=px(7), cell=px(80), row=px(59);
         int cols=std::clamp((shot.width-gap*2)/cell,1,7);
-        int w=cols*cell+gap, h=((7+cols-1)/cols)*row+px(36);
+        int w=cols*cell+gap, h=((7+cols-1)/cols)*row+px(35);
         int x=selected()?(r.left+r.right-w)/2:(shot.width-w)/2;
         int y=selected()?r.bottom+gap*2:gap*3;
-        if(y+h>shot.height) y=r.top-h-gap*2;
+        if(y+h>shot.height && selected()) y=r.top-h-gap*2;
         x=std::clamp(x,0,std::max(0,shot.width-w));
         y=std::clamp(y,0,std::max(0,shot.height-h));
         bar={x,y,x+w,y+h};
@@ -150,9 +207,9 @@ struct Editor {
         EnableWindow(buttons[Redo-1],doc.applied<doc.masks.size());
         for(int id:{Redact,Save,Share}) EnableWindow(buttons[id-1],selected());
         std::wstring hint=selected()?std::to_wstring(width(r))+L" × "+std::to_wstring(height(r))+L" px    ":
-            L"Drag to select   •   Ctrl+A full screen   •   Esc cancel";
-        SendMessageW(buttons[Select-1],BM_SETSTATE,!redact,0);
-        SendMessageW(buttons[Redact-1],BM_SETSTATE,redact,0);
+            L"Drag to select   •   Ctrl+A full screen   •   F2 toolbar   •   Esc cancel";
+        for(auto b:buttons) InvalidateRect(b,nullptr,FALSE);
+        if(selected()) hint+=L"F2 toolbar   •   ";
         if(!note.empty()) hint=note;
         else if(selected()) hint+=redact?L"Drag to redact  •  Arrows position mask  •  Enter apply":
             L"Arrows move  •  Shift resize  •  R redact  •  Enter save";
@@ -168,38 +225,37 @@ struct Editor {
             blit(dc,r.left,r.top,image.w,image.h,image.pixels.data());
             InflateRect(&r,1,1);
             FrameRect(dc,&r,brush);
-            int n=px(4);
-            for(auto x:{r.left,r.right}) for(auto y:{r.top,r.bottom}){
-                LONG gx=x==r.left?x-n:x,gy=y==r.top?y-n:y;
+            int n=px(5);
+            for(auto x:{r.left,(r.left+r.right)/2,r.right}) for(auto y:{r.top,(r.top+r.bottom)/2,r.bottom}){
+                if(x!=r.left && x!=r.right && y!=r.top && y!=r.bottom)continue;
+                LONG gx=x==r.left?x-n:x==r.right?x:x-n/2;
+                LONG gy=y==r.top?y-n:y==r.bottom?y:y-n/2;
                 RECT grip{gx,gy,gx+n,gy+n};
-                FillRect(dc,&grip,brush);
+                ToolbarStyle::rounded(dc,grip,n,style.accent,style.panel);
             }
         }
         if(redact && !IsRectEmpty(&pending)) DrawFocusRect(dc,&pending);
-        FillRect(dc,&bar,GetSysColorBrush(COLOR_BTNFACE));
-        FrameRect(dc,&bar,brush);
+        if(!hidden){
+            style.background(dc,bar,dpi);
+            if(width(bar)==7*px(80)+px(7)){
+                for(int col:{2,4,6}){
+                    LONG x=bar.left+col*px(80)+px(7)/2;
+                    RECT line{x,bar.top+px(16),x+1,bar.top+px(50)};
+                    SetDCBrushColor(dc,style.line);
+                    FillRect(dc,&line,(HBRUSH)GetStockObject(DC_BRUSH));
+                }
+            }
+        }
         shot.painted=true;
     }
     void down(POINT p){
-        if(PtInRect(&bar,p)) return;
+        if(!hidden && PtInRect(&bar,p)) return;
         note.clear();
         SetFocus(wnd);
         anchor=p;
         initial=doc.selection;
-        drag=16;
-        if(redact){
-            if(!PtInRect(&initial,p)){drag=0;return;}
-            drag=32;
-        }else if(selected()){
-            RECT area=initial;
-            int t=px(6);
-            InflateRect(&area,t,t);
-            if(PtInRect(&area,p)){
-                int edges=(abs(p.x-initial.left)<=t?1:abs(p.x-initial.right)<=t?2:0) |
-                    (abs(p.y-initial.top)<=t?4:abs(p.y-initial.bottom)<=t?8:0);
-                drag=edges?edges:64;
-            }
-        }
+        drag=hit(p);
+        if(redact && !PtInRect(&initial,p)){drag=0;return;}
         SetCapture(wnd);
     }
     void move(POINT p){
@@ -310,6 +366,8 @@ struct Editor {
     bool key(int k,bool ctrl,bool shift){
         if(k==VK_ESCAPE){PostQuitMessage(0);return true;}
         if(drag) return true;
+        if(k==VK_F2){toggleBar();return true;}
+        if(hidden && (k==VK_RETURN || k=='S' || k=='R')) toggleBar();
         if(ctrl && k=='A'){
             doc.selection=bounds; redact=false; pending={}; note.clear(); layout();
         }else if(ctrl && (k=='Z'||k=='Y')) command(k=='Y'||shift?Redo:Undo);
@@ -348,6 +406,37 @@ static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
     POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
     try{
         switch(msg){
+            case WM_SETCURSOR:
+                if((HWND)wp==wnd && LOWORD(lp)==HTCLIENT){e->cursor();return TRUE;}
+                break;
+            case WM_TIMER:
+                if(wp==ToolbarStyle::timer){
+                    auto& skin=e->style;
+                    if(skin.hot>=0) InvalidateRect(e->buttons[skin.hot],nullptr,FALSE);
+                    if(skin.hot<0 || GetTickCount64()-skin.entered>=100) KillTimer(wnd,wp);
+                    return 0;
+                }
+                break;
+            case WM_SYSCOLORCHANGE: case WM_THEMECHANGED: case WM_SETTINGCHANGE:
+                if(e->status){
+                    e->style.refresh();
+                    RedrawWindow(wnd,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);
+                }
+                break;
+            case WM_CTLCOLORSTATIC:
+                if(e->style.surface){
+                    SetTextColor((HDC)wp,e->style.ink);
+                    SetBkColor((HDC)wp,e->style.panel);
+                    return (LRESULT)e->style.surface;
+                }
+                break;
+            case WM_DRAWITEM:
+                if(wp>=1 && wp<=7 && e->style.surface){
+                    e->style.button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp),e->font,e->dpi,wp==(e->redact?2u:1u));
+                    return TRUE;
+                }
+                break;
+
             case WM_PAINT:{
                 PAINTSTRUCT ps{};
                 auto dc=BeginPaint(wnd,&ps);
