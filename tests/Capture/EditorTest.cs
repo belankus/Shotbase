@@ -96,7 +96,7 @@ class EditorTest {
             Environment.SetEnvironmentVariable("SHOTBASE_CAPTURE_PREVIEW","1");
             bool library=Environment.GetEnvironmentVariable("SHOTBASE_LIBRARY_TEST")=="1";
             if(library){
-                Key("^+4");
+                Key(Environment.GetEnvironmentVariable("SHOTBASE_TEST_FIVE")=="1" ? "^+5" : "^+4");
                 Wait(()=>Process.GetProcessesByName("shotbase-capture").Length==1,"agent hotkey");
                 app=Process.GetProcessesByName("shotbase-capture")[0];
                 Assert(app.Handle!=IntPtr.Zero,"retain process handle for exit code");

@@ -36,15 +36,23 @@ jobs:
           pwsh -NoProfile -File tests/M3.ps1
       - name: Test OCR consent, persistence and privacy
         run: ./tests/OcrAgent.ps1 -Agent ./engine/target/debug/shotbase-agent.exe
+      - name: Resolve package paths from the desktop version
+        id: package
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content desktop/Shotbase.csproj -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+(-preview\.\d+)?$') { throw "Unexpected package version" }
+          "directory=artifacts/release-$version" >> $env:GITHUB_OUTPUT
+          "msi=artifacts/release-$version/Shotbase-$version-x64.msi" >> $env:GITHUB_OUTPUT
       - name: Package offline artifacts
         run: ./packaging/Build.ps1 -UpgradeFixture
       - name: Check hashes, ZIP payload and signing status
         run: ./tests/Distribution.ps1
       - name: Test per-user MSI lifecycle
         shell: powershell
-        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package artifacts/release-0.2.2/Shotbase-0.2.2-x64.msi -Image tests/fixtures/Alpine.png
+        run: ./tests/Install.ps1 -Baseline artifacts/UpgradeFixture.msi -Package ${{ steps.package.outputs.msi }} -Image tests/fixtures/Alpine.png
       - uses: actions/upload-artifact@v4
         with:
           name: Shotbase-windows-x64
-          path: artifacts/release-0.2.2/
+          path: ${{ steps.package.outputs.directory }}/
           if-no-files-found: error

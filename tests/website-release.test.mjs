@@ -24,3 +24,15 @@ test('reject drafts, unexpected tags and incomplete uploads', () => {
     assert.throws(() => renderRelease(html, {...release, ...change}))
   }
 })
+
+test('capture guidance and Store privacy remain accessible after rendering', () => {
+  const page = renderRelease(html, fixture('1.0.0'))
+  const translations = readFileSync(new URL('../website/translations.js', import.meta.url), 'utf8')
+  const privacy = readFileSync(new URL('../website/privacy.html', import.meta.url), 'utf8')
+  const faq = page.match(/<summary>([^<]*Capture preview[^<]*)<\/summary><p>([^<]*)<\/p>/)
+  assert.ok(faq)
+  for (const text of faq.slice(1)) assert.ok(translations.includes(JSON.stringify(text) + ':'))
+  assert.match(page, /href="privacy\.html"/)
+  assert.match(privacy, /Optional capture preview/)
+  assert.match(privacy, /clipboard history/)
+})

@@ -1,4 +1,4 @@
-use super::{inspect, Evidence, Sample};
+use super::{Evidence, Sample, inspect};
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
     UI::{HiDpi::*, WindowsAndMessaging::*},

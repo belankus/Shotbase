@@ -206,7 +206,7 @@ try{
         $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
         if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
         if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
-        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.2.2*'}
+        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.3.0*'}
         if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike $expected){throw 'Wrong gallery version'}
         'PASS prior agent closed, startup and preferences retained, gallery updated'
         Invoke-Msi /i $Baseline downgrade

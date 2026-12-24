@@ -1,5 +1,7 @@
 # Shotbase for Microsoft Store
 
+> Internal Capture candidate draft. Confirm the package version and submission status before using this listing.
+
 ## Product settings
 
 | Field | Value |
@@ -23,6 +25,8 @@ Find screenshots by filename, app or text in the image. Keep your library on you
 
 Shotbase brings screenshots from multiple folders into one searchable gallery. Add a folder and browse your PNG and JPEG images by date. Mark favorites or group related screenshots into collections without moving the originals.
 
+Enable Capture preview in Settings to select part of one SDR screen. Cover sensitive details with Redact, mark an area with a box, then save the edited PNG to your library or copy it to the clipboard.
+
 Looking for a message or an error code? Turn on Windows text recognition to search for words inside screenshots. Choose whether to index existing images or just new ones. Recognition runs on your device and uses the language support installed in Windows.
 
 Press Ctrl+K in the gallery to search across folders. You can keep monitoring folders after closing the gallery, pause from the system tray or quit entirely. Startup at sign-in is optional.
@@ -39,11 +43,13 @@ Shotbase is free and open source. No account is required.
 
 ## Release notes
 
-First Microsoft Store release. This edition uses the Windows OCR engine and keeps its own library separate from the MSI and portable editions.
+Adds an optional capture editor with region selection, redaction, blur, pixelation and a configurable save folder. This edition uses the Windows OCR engine and keeps its own library separate from the MSI and portable editions.
 
 ## Certification notes for reviewers
 
 No sign-in or paid service is required. Open the gallery and choose Add folder. Select a test folder containing PNG or JPEG files and confirm. Add a new image to verify monitoring. Press Ctrl+K in the gallery and search for its filename.
+
+Press Alt+S and select Capture → Enable capture preview. Open a non-sensitive test window on one SDR monitor and press Ctrl+Shift+4. If the shortcut is in use, choose Ctrl+Shift+5 or use the tray menu. The agent launches the packaged shotbase-capture.exe for this session. Drag a region, choose Redact and drag across a detail. Press Ctrl+L and review any request to monitor the destination before accepting. Press Esc and check the saved PNG in the gallery. Disable the preview in Settings after testing.
 
 Use Alt+S to open Settings. Under Text recognition, enable Windows OCR and open an image containing clear text in an installed language. Manual recognition is available if automatic jobs are waiting for power or idle conditions.
 
@@ -61,8 +67,8 @@ Shotbase is a WinUI desktop application. The gallery launches the packaged shotb
 
 ## Internal submission checklist
 
-- Open [Shotbase in Partner Center](https://partner.microsoft.com/en-us/dashboard/products/9NB48KCQLWFK/overview) and choose Start submission.
+- Open [Shotbase in Partner Center](https://partner.microsoft.com/en-us/dashboard/products/9NB48KCQLWFK/overview) and check for an existing draft or live submission before starting an update.
 - Review availability, markets, free pricing and release timing. Complete the age-rating questionnaire.
-- Upload Shotbase-0.2.2-x64.msix under Packages. Review the full trust declaration and package validation results.
+- Verify the approved Store build version, identity and hash before uploading the unsigned submission MSIX under Packages. Never upload the locally signed test copy. Review the full trust declaration and package validation results.
 - Use the English (United States) listing, the 300 × 300 app icon and the three numbered screenshots with captions in order.
 - Enter the public privacy URL, support URL and reviewer notes. Review all fields before submitting for certification.
