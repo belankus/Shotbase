@@ -47,6 +47,8 @@ struct State {
     pending: HashMap<PathBuf, (Instant, u64, Evidence)>,
     capture: Option<Capture>,
     chord_down: bool,
+    native: Option<(u32, NativeEvidence)>,
+    generation: u64,
 }
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 const PERIOD: Duration = Duration::from_secs(5);
@@ -54,10 +56,19 @@ impl State {
     fn reset(&mut self) {
         self.samples.clear();
         self.pending.clear();
+        self.native = None;
+        self.generation = self.generation.wrapping_add(1);
         self.capture = None;
         self.chord_down = false;
     }
     fn expire(&mut self, now: Instant) {
+        if self
+            .native
+            .as_ref()
+            .is_some_and(|(_, e)| now.saturating_duration_since(e.when) > Duration::from_secs(30))
+        {
+            self.native = None;
+        }
         self.samples
             .retain(|(t, _)| now.duration_since(*t) <= PERIOD);
         self.pending
@@ -248,7 +259,10 @@ fn inspect(hwnd: windows_sys::Win32::Foundation::HWND, exclusions: &[String]) ->
                 return Sample::Overlay;
             }
         }
-        if lower == "shotbase" {
+        if matches!(
+            lower.as_str(),
+            "shotbase" | "shotbase-agent" | "shotbase-capture"
+        ) {
             return Sample::Ignore;
         }
         let name = display_name(stem);
@@ -277,7 +291,9 @@ pub fn display_name(stem: &str) -> &str {
     }
 }
 pub fn configure((enabled, apps): (bool, String)) {
-    *STATE.lock().unwrap() = State {
+    let mut state = STATE.lock().unwrap();
+    *state = State {
+        generation: state.generation.wrapping_add(1),
         enabled,
         exclusions: apps
             .split(',')
@@ -317,6 +333,75 @@ pub fn start(settings: (bool, String)) {
         }
     });
 }
+// Context expires on pause, opt-out, process exit or after 30 seconds.
+// Correlate only the unique final PNG, never the editor or the file dialog.
+pub(crate) struct NativeEvidence {
+    when: Instant,
+    generation: u64,
+    source: Evidence,
+}
+
+pub(crate) fn before_overlay() -> Option<NativeEvidence> {
+    let mut state = STATE.lock().unwrap();
+    if !state.enabled || paused() {
+        return None;
+    }
+    let when = Instant::now();
+    state.expire(when);
+    let source = match foreground(&state.exclusions) {
+        Sample::Active(w) => state
+            .candidate(Some(when - Duration::from_secs(1)))
+            .and_then(|v| {
+                if v.id == w.id && v.name == w.name {
+                    Ok(v)
+                } else {
+                    Err("ambiguous")
+                }
+            }),
+        _ => Err("blocked"),
+    };
+    Some(NativeEvidence {
+        when,
+        generation: state.generation,
+        source,
+    })
+}
+pub(crate) fn begin_native(pid: u32, evidence: Option<NativeEvidence>) {
+    let mut s = STATE.lock().unwrap();
+    s.native = evidence
+        .filter(|e| s.enabled && !paused() && s.generation == e.generation)
+        .map(|e| (pid, e));
+}
+pub(crate) fn end_native(pid: u32) {
+    let mut s = STATE.lock().unwrap();
+    if s.native.as_ref().is_some_and(|e| e.0 == pid) {
+        s.native = None;
+    }
+}
+pub(crate) fn bind_native(pid: u32, path: &Path) {
+    let mut s = STATE.lock().unwrap();
+    let now = Instant::now();
+    s.expire(now);
+    if !s.enabled || paused() || s.pending.len() >= 512 {
+        return;
+    }
+    let evidence = s
+        .native
+        .as_ref()
+        .filter(|e| e.0 == pid)
+        .map(|e| e.1.source.clone())
+        .unwrap_or(Err("unobserved"));
+    if let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) {
+        s.pending.insert(
+            key(path),
+            (
+                now,
+                116444736000000000 + time.as_nanos() as u64 / 100,
+                evidence,
+            ),
+        );
+    }
+}
 pub fn created(event: &notify::Event) {
     use notify::event::{EventKind, ModifyKind, RenameMode};
     if !event.kind.is_create()
@@ -343,6 +428,9 @@ pub fn created(event: &notify::Event) {
             .as_str(),
         "png" | "jpeg" | "jpg"
     ) {
+        return;
+    }
+    if state.pending.contains_key(&key(path)) {
         return;
     }
     state.observe(now, false, false);

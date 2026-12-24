@@ -182,6 +182,49 @@ impl Monitor {
             | "ocr.pause" | "ocr.enqueue" | "ocr.rerun" | "ocr.enhance" => {
                 return crate::ocr::request(&mut self.lib.db, method, params);
             }
+            "capture.prepare" => {
+                let pid = req["client_pid"].as_u64().unwrap_or_default() as u32;
+                ensure!(tray::owns_capture(pid), "Capture session ended");
+                let file = Path::new(params["path"].as_str().unwrap_or_default());
+                let dir = file
+                    .parent()
+                    .ok_or_else(|| anyhow::anyhow!("Missing capture folder"))?;
+                ensure!(
+                    file.is_absolute()
+                        && file.extension().is_some_and(|s| s == "png")
+                        && file
+                            .file_name()
+                            .is_some_and(|s| s.to_string_lossy().starts_with("Shotbase_"))
+                        && !file.exists()
+                        && crate::library::plain_dir(dir),
+                    "Invalid capture path"
+                );
+                let key = crate::library::key;
+                let dest = key(dir);
+                ensure!(
+                    !self
+                        .lib
+                        .exclusions()?
+                        .iter()
+                        .any(|excluded| dest.starts_with(key(excluded))),
+                    "Folder excluded"
+                );
+                let covered = self
+                    .lib
+                    .roots()?
+                    .iter()
+                    .any(|(_, root)| dest.starts_with(key(root)));
+                if !covered {
+                    if params["consent"] != true {
+                        return Ok(json!({"consent":true}));
+                    }
+                    self.lib.configure("roots.add", dir)?;
+                    rescan();
+                }
+                self.attach()?;
+                crate::context::bind_native(pid, file);
+                return Ok(json!({"consent":false,"paused":paused()}));
+            }
             "shots.list" => {}
             "library.snapshot" => return self.lib.snapshot(),
             "shots.app"

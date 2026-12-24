@@ -9,7 +9,7 @@ foreach($theme in 'light','dark','contrast','system'){
     foreach($required in $hash,'PASS full screen selection','PASS Save As cancel'){
         if(!(Select-String -SimpleMatch $required -Path "$root\editor.log" -Quiet)){throw "$theme missing $required"}
     }
-    if(!(Select-String -SimpleMatch '7 tooltip registrations' -Path "$root\model.log" -Quiet)){throw 'Missing tooltip checks'}
+    if(!(Select-String -SimpleMatch '12 tooltip registrations' -Path "$root\model.log" -Quiet)){throw 'Missing tooltip checks'}
     if((Get-FileHash "$root\export.png").Hash -ne $expected){throw "G2 PNG mismatch for $theme"}
 }
 & C:\Input\Run.ps1 -Trials 100 -Pairs -Run series

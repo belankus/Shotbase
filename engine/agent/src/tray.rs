@@ -46,54 +46,79 @@ const RESCAN: usize = 3;
 const SETTINGS: usize = 4;
 const QUIT: usize = 5;
 const CAPTURE: usize = 9;
-static CAPTURE_LABEL: OnceLock<Option<&'static str>> = OnceLock::new();
+const CAPTURE_SETTINGS: u32 = WM_APP + 4;
 thread_local! {
-    // Avoid a second process even before the host has acquired its profile gate.
-    static CAPTURE_HOST: RefCell<Option<std::process::Child>> = const { RefCell::new(None) };
+    static CAPTURE_LABEL: RefCell<Option<&'static str>> = const { RefCell::new(None) };
+}
+static HOST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn owns_capture(pid: u32) -> bool {
+    pid != 0 && HOST.load(Ordering::Acquire) == pid
 }
 
 fn capture() {
-    CAPTURE_HOST.with_borrow_mut(|slot| {
-        if let Some(child) = slot
-            && matches!(child.try_wait(), Ok(None))
-        {
-            return;
-        }
-        let result = env::current_exe().and_then(|path| {
-            Command::new(path.with_file_name("shotbase-capture.exe"))
-                .arg("--capture")
-                .arg(PROFILE.get().unwrap())
-                .spawn()
-        });
-        match result {
-            Ok(child) => *slot = Some(child),
-            Err(e) => eprintln!("Could not launch capture: {e}"),
-        }
+    if HOST.load(Ordering::Acquire) != 0 {
+        return;
+    }
+    let evidence = crate::context::before_overlay();
+    let result = env::current_exe().and_then(|path| {
+        Command::new(path.with_file_name("shotbase-capture.exe"))
+            .arg("--capture")
+            .arg(PROFILE.get().unwrap())
+            .env("SHOTBASE_AGENT_PID", std::process::id().to_string())
+            .spawn()
     });
+    match result {
+        Ok(mut child) => {
+            let pid = child.id();
+            crate::context::begin_native(pid, evidence);
+            HOST.store(pid, Ordering::Release);
+            std::thread::spawn(move || {
+                let _ = child.wait();
+                crate::context::end_native(pid);
+                HOST.store(0, Ordering::Release);
+            });
+        }
+        Err(e) => eprintln!("Could not launch capture: {e}"),
+    }
 }
 
-fn capture_label(hwnd: HWND) -> Option<&'static str> {
+fn reload_capture(hwnd: HWND) -> isize {
+    unsafe {
+        UnregisterHotKey(hwnd, CAPTURE as i32);
+    }
+    CAPTURE_LABEL.with_borrow_mut(|slot| *slot = None);
     if env::var_os("SHOTBASE_CAPTURE_PREVIEW").as_deref() != Some("1".as_ref())
         && !std::path::Path::new("capture-preview.enabled").is_file()
     {
-        return None;
+        return 0;
     }
-    // The tray thread owns the registration until WM_DESTROY.
+    let choice = std::fs::read_to_string("capture-shortcut.txt").unwrap_or_default();
+    let (key, label) = match choice.trim() {
+        "5" => (b'5', "Capture preview\tCtrl+Shift+5"),
+        "off" => {
+            CAPTURE_LABEL.with_borrow_mut(|slot| *slot = Some("Capture preview"));
+            return 1;
+        }
+        _ => (b'4', "Capture preview\tCtrl+Shift+4"),
+    };
     let registered = unsafe {
         RegisterHotKey(
             hwnd,
             CAPTURE as i32,
             MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
-            b'4' as u32,
+            key as u32,
         )
     };
-    Some(if registered != 0 {
-        "Capture preview\tCtrl+Shift+4"
-    } else {
-        "Capture preview (shortcut unavailable)"
-    })
+    CAPTURE_LABEL.with_borrow_mut(|slot| {
+        *slot = Some(if registered != 0 {
+            label
+        } else {
+            "Capture preview (shortcut unavailable)"
+        })
+    });
+    if registered != 0 { 1 } else { 2 }
 }
-
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -126,7 +151,7 @@ fn launch(action: &str) {
 
 fn dispatch(hwnd: HWND, id: usize) {
     match id {
-        CAPTURE if matches!(CAPTURE_LABEL.get(), Some(Some(_))) => capture(),
+        CAPTURE if CAPTURE_LABEL.with_borrow(|label| label.is_some()) => capture(),
         OPEN => launch("open"),
         #[cfg(feature = "ocr")]
         QUICK => launch("quick"),
@@ -173,7 +198,7 @@ fn menu(hwnd: HWND) {
             (OPEN, "Open Shotbase"),
             (
                 CAPTURE,
-                CAPTURE_LABEL.get().copied().flatten().unwrap_or(""),
+                CAPTURE_LABEL.with_borrow(|label| label.unwrap_or("")),
             ),
             #[cfg(feature = "ocr")]
             (QUICK, "Quick Search"),
@@ -274,6 +299,7 @@ fn register(hwnd: HWND) {
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     match msg {
         WM_HOTKEY if wp == CAPTURE => dispatch(hwnd, CAPTURE),
+        CAPTURE_SETTINGS => return reload_capture(hwnd),
         SCAN_PROGRESS => return monitor::progress(),
         TRAY => match lp as u32 {
             WM_LBUTTONDBLCLK => dispatch(hwnd, OPEN),
@@ -330,7 +356,7 @@ pub fn run(name: String) -> anyhow::Result<()> {
             return Err(io::Error::last_os_error().into());
         }
         WINDOW.store(hwnd, Ordering::Release);
-        CAPTURE_LABEL.set(capture_label(hwnd)).unwrap();
+        reload_capture(hwnd);
         register(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

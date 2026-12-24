@@ -21,6 +21,7 @@ public sealed partial class Gallery
         VersionText.Text="Shotbase "+version?.Split('+')[0];
         BackgroundChoice.IsChecked=!File.Exists(ExitPreference);
         DescribeBackground();
+        InitializeCapture();
         Closed+=(_,_)=>{
             if(BackgroundChoice.IsChecked==false)Agent.QuitTray();
         };

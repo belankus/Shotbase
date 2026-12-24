@@ -94,11 +94,17 @@ class EditorTest {
             Thread.Sleep(500);
             var seq=GetClipboardSequenceNumber();
             Environment.SetEnvironmentVariable("SHOTBASE_CAPTURE_PREVIEW","1");
-            app=Process.Start(@"C:\G1\AppC\shotbase-capture.exe","--capture Shotbase-editor");
+            bool library=Environment.GetEnvironmentVariable("SHOTBASE_LIBRARY_TEST")=="1";
+            if(library){
+                Key("^+4");
+                Wait(()=>Process.GetProcessesByName("shotbase-capture").Length==1,"agent hotkey");
+                app=Process.GetProcessesByName("shotbase-capture")[0];
+                Assert(app.Handle!=IntPtr.Zero,"retain process handle for exit code");
+            }else app=Process.Start(@"C:\G1\AppC\shotbase-capture.exe","--capture Shotbase-editor");
             Wait(()=>{app.Refresh();window=app.MainWindowHandle;return window!=IntPtr.Zero && GetForegroundWindow()==window;},"overlay");
             Thread.Sleep(1200);
             var root=AutomationElement.FromHandle(window);
-            for(int id=1;id<=7;id++){
+            for(int id=1;id<=12;id++){
                 var e=AutomationElement.FromHandle(GetDlgItem(window,id));
                 Assert(e.Current.ControlType==ControlType.Button && e.Current.Name.Length>0,"button "+id);
                 Console.WriteLine("UIA "+id+" "+e.Current.Name);
@@ -132,7 +138,7 @@ class EditorTest {
             using(var b=ScreenArea(left,top,256,192))Pixels(b,true);
             Console.WriteLine("PASS rendered redaction undo redo");
             Cursor.Position=new Point(20,20);
-            using(var b=ScreenArea(left-340,top-150,936,540))
+            using(var b=ScreenArea(left-490,top-150,1236,540))
                 b.Save(@"C:\Results\editor.png",System.Drawing.Imaging.ImageFormat.Png);
             if(Environment.GetEnvironmentVariable("SHOTBASE_CHECK_SHARE")=="1"){
                 Button(6);
@@ -173,6 +179,42 @@ class EditorTest {
             using(var b=new Bitmap(path))Pixels(b,true);
             File.Copy(path,@"C:\Results\export.png",true);
             Console.WriteLine("PASS saved PNG exact 49152 RGBA pixels");
+            if(library){
+                Assert(seq==GetClipboardSequenceNumber(),"implicit clipboard write");
+                Key("^c");
+                Console.WriteLine("Clipboard formats "+String.Join(", ",Clipboard.GetDataObject().GetFormats()));
+                Assert(seq!=GetClipboardSequenceNumber(),"copy did not update clipboard");
+                using(var image=Clipboard.GetImage()){
+                    Assert(image!=null,"clipboard bitmap missing");
+                    using(var b=new Bitmap(image))Pixels(b,true);
+                }
+                Console.WriteLine("PASS explicit Copy");
+                Key("^l");
+                Wait(()=>GetLastActivePopup(window)!=window,"folder consent");
+                Key("{ESC}");
+                Wait(()=>GetForegroundWindow()==window,"consent cancelled");
+                using(var b=ScreenArea(left,top,256,192))Pixels(b,true);
+                Key("^l");
+                Wait(()=>GetLastActivePopup(window)!=window,"retry consent");
+                Key("%y");
+                Wait(()=>GetForegroundWindow()==window,"consent accepted");
+                Thread.Sleep(1200);
+                Key("b"); Drag(0,0,100,100);
+                Key("p"); Drag(130,60,230,160);
+                Key("o"); Drag(90,60,210,155);
+                using(var b=ScreenArea(left,top,256,192)){
+                    Assert(b.GetPixel(90,60).ToArgb()==Color.Black.ToArgb(),"overlapping redaction");
+                    Assert(b.GetPixel(210-1,60).R==240,"box");
+                    Assert(b.GetPixel(150,120)==b.GetPixel(159,129),"pixelation");
+                    Assert(b.GetPixel(0,0).R==4,"blur");
+                }
+                Key("^l");
+                Thread.Sleep(1200);
+                Key("{ESC}");
+                Assert(app.WaitForExit(6000) && app.ExitCode==0,"exit");
+                Console.WriteLine("PASS mixed effects and consent flow");
+                return 0;
+            }
             Key("^z");
             Save(path);
             using(var b=new Bitmap(path))Pixels(b,true);

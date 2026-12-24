@@ -131,7 +131,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
     wchar_t flag[2]{};
     if ((GetEnvironmentVariableW(L"SHOTBASE_CAPTURE_PREVIEW",flag,2)!=1 || flag[0]!=L'1') &&
         (GetFileAttributesW(L"capture-preview.enabled") & FILE_ATTRIBUTE_DIRECTORY)) return 0;
-    auto key=std::wstring(args+10)+L"-capture";
+    auto key=std::wstring(L"Local\\Shotbase.Capture.Session");
     winrt::handle gate{CreateEventW(nullptr,TRUE,FALSE,key.c_str())};
     if (!gate || GetLastError()==ERROR_ALREADY_EXISTS) return 0;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -153,6 +153,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
         cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
         check_bool(RegisterClassW(&cls));
         Editor editor{shot,dpi};
+        editor.profile=args+10;
         auto wnd=CreateWindowExW(0,cls.lpszClassName,L"Shotbase Capture",WS_POPUP|WS_CLIPCHILDREN,mi.rcMonitor.left,mi.rcMonitor.top,
             shot.width,shot.height,nullptr,nullptr,instance,&editor);
         check_pointer(wnd);
