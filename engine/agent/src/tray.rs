@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     env, io,
     process::Command,
     ptr::null_mut,
@@ -11,7 +12,7 @@ use windows_sys::{
     Win32::{
         Foundation::*,
         System::{LibraryLoader::GetModuleHandleW, Threading::*},
-        UI::{Shell::*, WindowsAndMessaging::*},
+        UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
     w,
 };
@@ -44,6 +45,54 @@ const FOLDER: usize = 2;
 const RESCAN: usize = 3;
 const SETTINGS: usize = 4;
 const QUIT: usize = 5;
+const CAPTURE: usize = 9;
+static CAPTURE_LABEL: OnceLock<Option<&'static str>> = OnceLock::new();
+thread_local! {
+    // Avoid a second process even before the host has acquired its profile gate.
+    static CAPTURE_HOST: RefCell<Option<std::process::Child>> = const { RefCell::new(None) };
+}
+
+fn capture() {
+    CAPTURE_HOST.with_borrow_mut(|slot| {
+        if let Some(child) = slot
+            && matches!(child.try_wait(), Ok(None))
+        {
+            return;
+        }
+        let result = env::current_exe().and_then(|path| {
+            Command::new(path.with_file_name("shotbase-capture.exe"))
+                .arg("--capture")
+                .arg(PROFILE.get().unwrap())
+                .spawn()
+        });
+        match result {
+            Ok(child) => *slot = Some(child),
+            Err(e) => eprintln!("Could not launch capture: {e}"),
+        }
+    });
+}
+
+fn capture_label(hwnd: HWND) -> Option<&'static str> {
+    if env::var_os("SHOTBASE_CAPTURE_PREVIEW").as_deref() != Some("1".as_ref())
+        && !std::path::Path::new("capture-preview.enabled").is_file()
+    {
+        return None;
+    }
+    // The tray thread owns the registration until WM_DESTROY.
+    let registered = unsafe {
+        RegisterHotKey(
+            hwnd,
+            CAPTURE as i32,
+            MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
+            b'4' as u32,
+        )
+    };
+    Some(if registered != 0 {
+        "Capture preview\tCtrl+Shift+4"
+    } else {
+        "Capture preview (shortcut unavailable)"
+    })
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -77,6 +126,7 @@ fn launch(action: &str) {
 
 fn dispatch(hwnd: HWND, id: usize) {
     match id {
+        CAPTURE if matches!(CAPTURE_LABEL.get(), Some(Some(_))) => capture(),
         OPEN => launch("open"),
         #[cfg(feature = "ocr")]
         QUICK => launch("quick"),
@@ -121,6 +171,10 @@ fn menu(hwnd: HWND) {
         for (id, label) in [
             (0, ""),
             (OPEN, "Open Shotbase"),
+            (
+                CAPTURE,
+                CAPTURE_LABEL.get().copied().flatten().unwrap_or(""),
+            ),
             #[cfg(feature = "ocr")]
             (QUICK, "Quick Search"),
             (FOLDER, "Open Screenshot Folder"),
@@ -130,6 +184,9 @@ fn menu(hwnd: HWND) {
             (SETTINGS, "Settings"),
             (QUIT, "Quit Shotbase"),
         ] {
+            if id == CAPTURE && label.is_empty() {
+                continue;
+            }
             AppendMenuW(
                 m,
                 if id == 0 {
@@ -216,6 +273,7 @@ fn register(hwnd: HWND) {
 // A hidden top-level window receives Explorer's broadcast even with the gallery closed.
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     match msg {
+        WM_HOTKEY if wp == CAPTURE => dispatch(hwnd, CAPTURE),
         SCAN_PROGRESS => return monitor::progress(),
         TRAY => match lp as u32 {
             WM_LBUTTONDBLCLK => dispatch(hwnd, OPEN),
@@ -227,6 +285,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> is
             register(hwnd)
         }
         WM_DESTROY => {
+            unsafe { UnregisterHotKey(hwnd, CAPTURE as i32) };
             WINDOW.store(null_mut(), Ordering::Release);
             icon(hwnd, NIM_DELETE);
             unsafe { PostQuitMessage(0) }
@@ -271,6 +330,7 @@ pub fn run(name: String) -> anyhow::Result<()> {
             return Err(io::Error::last_os_error().into());
         }
         WINDOW.store(hwnd, Ordering::Release);
+        CAPTURE_LABEL.set(capture_label(hwnd)).unwrap();
         register(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

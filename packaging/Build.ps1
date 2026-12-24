@@ -39,10 +39,11 @@ if(!$Store -and !(Test-Path artifacts/tools/wix.exe)){
 }
 cargo build --manifest-path engine/Cargo.toml --release --locked @cargoOptions @targetOptions
 dotnet build desktop/Shotbase.csproj -c Release -p:Platform=x64 -p:SelfContained=true -r win-x64 -o $stage -v:q @desktopOptions
-foreach($item in 'Shotbase.exe','shotbase-agent.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
+foreach($item in 'Shotbase.exe','shotbase-agent.exe','shotbase-capture.exe','Shotbase.pri','Gallery.xbf','App.xbf','coreclr.dll','Assets\shotbase.ico','Assets\tray-active.ico','Assets\tray-paused.ico'){
     if(!(Test-Path "$stage\$item")){throw "Missing $item"}
 }
 & "$PSScriptRoot/../tests/AgentRuntime.ps1" -Agent "$stage/shotbase-agent.exe"
+& "$PSScriptRoot/../tests/AgentRuntime.ps1" -Agent "$stage/shotbase-capture.exe"
 Copy-Item LICENSE,packaging/THIRD-PARTY.md -Destination $stage
 if(!$Store){
     Copy-Item README.md,GUIDE.md,packaging/Install-EnhancedOCR.ps1,packaging/enhanced.lock -Destination $stage
@@ -64,7 +65,7 @@ $tool="$PWD\artifacts\tools\wix.exe"
 $helper="$stage-lifecycle.exe"
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /platform:x64 /win32icon:assets\shotbase.ico "/out:$helper" packaging\Lifecycle.cs
 $ui=& "$PSScriptRoot/BuildUI.ps1" -Stage $stage
-foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe",$helper,$ui){
+foreach($path in "$stage\Shotbase.exe","$stage\Shotbase.dll","$stage\shotbase-agent.exe","$stage\shotbase-capture.exe",$helper,$ui){
     Set-ShotbaseSignature $path $signer
 }
 if($UpgradeFixture){
