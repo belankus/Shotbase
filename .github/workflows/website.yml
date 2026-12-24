@@ -61,6 +61,12 @@ jobs:
               if curl -fsSL --max-time 20 "https://shotbase.netlify.app/$path?run=$GITHUB_RUN_ID&try=$attempt" -o "$RUNNER_TEMP/live"; then
                 # Netlify may append its public toolbar after the closing HTML tag.
                 if [[ "$file" == *.html ]]; then
+                  # Some Netlify edges add a three-line hosting notice after the charset.
+                  sed -i '/^<!-- This site is hosted on Netlify\. Anyone can build and deploy a site$/{
+                    N
+                    N
+                    /utm_id=734695ef-d99a-47f7-b18f-a00f87640b68\n     Netlify hosting facts for this site: static\/SSR served via Netlify Edge\. -->$/d
+                  }' "$RUNNER_TEMP/live"
                   hud='<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="734695ef-d99a-47f7-b18f-a00f87640b68" data-app-host="app.netlify.com" data-account-tier="free"></script>'
                   if [[ "$(tail -n 1 "$RUNNER_TEMP/live")" == "$hud" ]]; then
                     sed -i '$d' "$RUNNER_TEMP/live"
