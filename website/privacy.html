@@ -18,18 +18,18 @@
 <header><a href="./"><img src="shotbase.svg" width="36" height="36" alt="">Shotbase</a></header>
 <main>
 <h1>Privacy policy</h1>
-<small>Microsoft Store edition · Bellawan Kusuma · Updated 24 December 2026</small>
+<small>Microsoft Store edition · Bellawan Kusuma · Updated 25 December 2026</small>
 <p>Shotbase organizes screenshots on your Windows PC. You can use it without an account.
 Shotbase does not upload your screenshots, search index or app inventory to the publisher.</p>
 <h2>Folders and background monitoring</h2>
 <p>Shotbase reads PNG and JPEG files in monitored folders and their included subfolders.
 It keeps file paths, timestamps, thumbnails, labels, favorites and collections in local app storage.
 Monitoring can continue after you close the gallery. Use the tray menu to pause monitoring or quit the app.</p>
-<h2>Optional capture preview</h2>
-<p>In builds that include Capture, the preview is off by default. When you start a capture, Shotbase temporarily holds an image of the selected monitor in memory so you can select and edit a region.
+<h2>Screenshot capture</h2>
+<p>In v0.3.6, capture shortcuts are enabled by default for new profiles. You can disable capture in Settings. When you start a capture, Shotbase temporarily holds an image of the selected monitor in memory so you can select and edit a region.
 Canceling closes the editor. It does not undo any earlier save, copy or share.</p>
-<p><strong>Library</strong> saves an edited PNG in the Shotbase subfolder of your Windows Screenshots folder unless you choose another destination.
-If you add a new monitored folder, Shotbase can also index existing images in that folder and its included subfolders.
+<p><strong>Save</strong> writes an edited PNG in the Shotbase subfolder of your Windows Screenshots folder unless you choose another destination.
+The save folder is monitored automatically. When you change it, Shotbase can also index existing images in that folder and its included subfolders.
 <strong>Save As</strong> lets you choose a file location. <strong>Copy</strong> places the edited image on the Windows clipboard, where clipboard history may retain it.
 <strong>Share</strong> opens the Windows sharing interface. If you send an image, the recipient or app you choose receives it.</p>
 <h2>Text recognition</h2>
@@ -40,7 +40,7 @@ Earlier database backups may still contain text. This edition does not use an ex
 <h2>Application context</h2>
 <p>To show app names and icons, Shotbase reads the Windows app catalog and caches app identifiers,
 display names, executable filenames and icons locally. This also happens with source estimation off.</p>
-<p>If you enable <strong>Estimate source apps</strong>, Shotbase briefly tracks the active app,
+<p>In v0.3.6, <strong>Estimate source apps</strong> is enabled by default for new profiles. When enabled, Shotbase briefly tracks the active app,
 window positions, the window under the pointer and screenshot shortcut activity to suggest a label.
 For Capture, estimation also uses a temporary list of window bounds and executable names from before the editor opened.
 When you save to the library, the editor passes the selected region to the local agent. Source estimation can be wrong.

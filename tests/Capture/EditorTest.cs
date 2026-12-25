@@ -101,10 +101,11 @@ class EditorTest {
             Wait(()=>{
                 var windows=Process.GetProcessesByName("Shotbase");
                 if(windows.Length!=1 || windows[0].MainWindowHandle==IntPtr.Zero)return false;
+                if(GetForegroundWindow()!=windows[0].MainWindowHandle)return false;
                 var root=AutomationElement.FromHandle(windows[0].MainWindowHandle);
                 var label=root.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.AutomationIdProperty,"FileNameText"));
                 return label!=null && !label.Current.IsOffscreen && label.Current.Name==expected;
-            },"gallery preview "+expected);
+            },"foreground gallery preview "+expected);
             Console.WriteLine("PASS "+mode+" opened "+expected);
             return;
         }
@@ -209,7 +210,11 @@ class EditorTest {
             var first=AutomationElement.FocusedElement.Current.Name;
             Assert(first=="Select","first focus "+first);
             Key("{TAB}");
+            Assert(AutomationElement.FocusedElement.Current.Name=="Snipping area","area menu focus");
+            Key("{TAB}");
             Assert(AutomationElement.FocusedElement.Current.Name=="Cancel","skip disabled buttons");
+            Key("+{TAB}");
+            Assert(AutomationElement.FocusedElement.Current.Name=="Snipping area","reverse menu focus");
             Key("+{TAB}");
             Assert(AutomationElement.FocusedElement.Current.Name=="Select","reverse focus");
             Console.WriteLine("PASS accessible buttons and Tab and Shift+Tab order");

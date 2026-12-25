@@ -97,6 +97,8 @@ public sealed class Signature : IEmbeddedUI
 
 internal sealed class SetupForm : Form
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int processId);
     public Action BeginSetup;
     public volatile bool CancelRequested;
     public volatile int Percent;
@@ -269,7 +271,10 @@ internal sealed class SetupForm : Form
         if(ok && !remove) Option("Open Shotbase after installation",true,260);
         AcceptButton=ButtonAt("Finish",350,delegate {
             if(ok && !remove && option.Checked) {
-                try { Process.Start(new ProcessStartInfo(Path.Combine(root,"Shotbase.exe")){WorkingDirectory=root,UseShellExecute=false}); }
+                try {
+                    using(var app=Process.Start(new ProcessStartInfo(Path.Combine(root,"Shotbase.exe")){WorkingDirectory=root,UseShellExecute=false}))
+                        if(app!=null) AllowSetForegroundWindow(app.Id);
+                }
                 catch(Exception ex) { MessageBox.Show(this,ex.Message,Text); }
             }
             Close();

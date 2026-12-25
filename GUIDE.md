@@ -22,16 +22,16 @@ The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and 
 
 **Settings → Start Shotbase in the tray when I sign in** is off by default. Enabling it writes a per-user Startup shortcut with `--tray`. Disable it before moving or deleting a portable build. Isolated SHOTBASE_HOME profiles keep test shortcuts inside the profile instead. Alt+S opens Settings, Ctrl+F searches, F5 rescans, Enter opens a selected image, Alt+E edits its source and Escape returns to the gallery.
 
-## Capture preview (experimental builds)
+## Screenshot capture
 
-In **Settings → Capture**, select **Enable capture preview**. With Shotbase running, press **Ctrl+Shift+4** or use the tray menu. Choose **Ctrl+Shift+5** or tray only if another program uses the shortcut. Drag a region on one SDR monitor. Press **F2** to hide the toolbar, **Ctrl+Z** to undo or **Esc** to cancel. Use **Redact** for sensitive content. Blur and pixelation can leave details recognizable.
+New profiles start with **Enable screenshot capture** checked in **Settings → Capture**. Each capture starts in **Rectangle** mode. Drag a region or open the arrow beside **Select** to choose **Rectangle** or **Fullscreen**. Fullscreen (**Ctrl+A**) selects the SDR monitor under the pointer. **Select** returns to the selection tool without clearing the current area. With Shotbase running, press **Ctrl+Shift+4** or choose **Take screenshot** in the tray menu. Choose **Ctrl+Shift+5** or tray only if another program uses the shortcut. Press **F2** to hide the toolbar, **Ctrl+Z** to undo or **Esc** to cancel. Use **Redact** for sensitive content. Blur and pixelation can leave details recognizable.
 
 - **Save (Enter or Ctrl+L)** writes a timestamped PNG with a unique suffix to Screenshots\Shotbase or the folder selected in Settings. A pending keyboard edit takes the first Enter. The editor starts with a dimmed screen and reveals the selected area as you drag. The toolbar hides during the drag and returns on release unless hidden with F2. Shading never appears in the saved PNG.
 - In builds after v0.3.0, the capture folder is monitored automatically, including existing images and subfolders. Change the destination before removing the old folder. Pausing delays indexing. Cloud folders may sync independently. Successful Save and Save As close the editor and show a temporary preview at the bottom right. Click the preview to open the saved screenshot in Shotbase, or × to dismiss. Images outside monitored folders open without importing the folder. The slide and fade follow the Windows animation setting.
 - **Save As (Ctrl+S)** opens a file picker so you can change the suggested name or location. Choose an unwatched folder to keep it out of the gallery. **Copy (Ctrl+C)** puts the edited image on the clipboard, where Windows history may retain it. **Share** opens Windows sharing. If Esc leaves the Share panel open, close the panel before returning to the editor.
 - With optional application context enabled, the agent temporarily records window bounds and executable names before the overlay. The editor sends the final region to the local agent on Save. Attribution is an estimate. Overlapping windows or editing for more than 30 seconds can leave it unknown.
 
-To disable the preview, clear **Enable capture preview**. This leaves saved images and monitored folders in place. Before switching builds, exit Shotbase and back up your originals and library separately, including any images in the legacy Inbox.
+To disable capture, clear **Enable screenshot capture**. This leaves saved images and monitored folders in place. Before switching builds, exit Shotbase and back up your originals and library separately, including any images in the legacy Inbox.
 
 ## Build and run
 

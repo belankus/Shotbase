@@ -9,6 +9,8 @@ public partial class App : Application
     Gallery window;
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern bool SetProp(IntPtr hwnd,string name,IntPtr value);
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -34,6 +36,8 @@ public partial class App : Application
         }
         var commands = new[] {open, Signal("settings"), Signal("refresh"), Signal("quit"), Signal("quick"), Signal("saved")};
         window = new Gallery();
+        // The tray uses the profile-specific marker to identify the existing UI.
+        SetProp(WinRT.Interop.WindowNative.GetWindowHandle(window),Agent.Pipe,new IntPtr(1));
         var queue = window.DispatcherQueue;
         var listener = new Thread(() =>
         {
@@ -44,11 +48,9 @@ public partial class App : Application
             }
         }) {IsBackground=true, Name="Shotbase tray events"};
         listener.Start();
-        window.Activate();
-        if (Array.IndexOf(Environment.GetCommandLineArgs(),"settings") >= 0)
-            window.Settings();
-        if(Array.IndexOf(Environment.GetCommandLineArgs(),"quick")>=0)window.QuickSearch();
-        if(Array.IndexOf(Environment.GetCommandLineArgs(),"saved")>=0)window.OpenSaved();
+        var argv=Environment.GetCommandLineArgs();
+        Handle(Array.IndexOf(argv,"saved")>=0?5:Array.IndexOf(argv,"quick")>=0?4:
+            Array.IndexOf(argv,"settings")>=0?1:0);
     }
 
     static EventWaitHandle Signal(string name) =>

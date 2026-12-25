@@ -49,4 +49,20 @@ Keep the G2 guest configuration, with ToolbarTest.ps1 and the latest matching Ed
     powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme contrast
     powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme system
 
-Each run stores evidence under C:\Results\<theme>. Light and dark exercise the gallery palettes against synthetic documents. Contrast selects the system-color rendering path over a busy background, without changing the operating system theme. Forced modes disable animation. System uses guest preferences. Verify the binary hash, seven registered tooltips, four corners at five DPIs, extreme selections, forward and reverse focus, F2 visibility, redaction and exact PNG output. Inspect the screenshots. Follow with the G1 paired series in a new guest PowerShell process. Full OS contrast themes, assistive technology and physical mixed-DPI hardware need separate coverage.
+Each run stores evidence under C:\Results\<theme>. Light and dark exercise the gallery palettes against synthetic documents. Contrast selects the system-color rendering path over a busy background, without changing the operating system theme. Forced modes disable animation. System uses guest preferences. Verify the binary hash, 13 registered tooltips, four corners at five DPIs, extreme selections, forward and reverse focus, F2 visibility, redaction and exact PNG output. Inspect the screenshots. Follow with the G1 paired series in a new guest PowerShell process. Full OS contrast themes, assistive technology and physical mixed-DPI hardware need separate coverage.
+
+## Gallery activation
+
+In an English Windows Sandbox guest with an interactive desktop, install the MSI, enable Ctrl+Shift+4, leave the default output folder selected and open the gallery. Put Pattern.exe in C:\G1, provide a writable C:\Results and keep the active Shotbase icon in the tray overflow. Run in a fresh PowerShell process and leave the mouse and keyboard idle.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\Activation.ps1
+
+The script drives the tray menu, tray double-click and saved preview. It closes and reopens the gallery and saves three synthetic screenshots. Check activation.log for seven successful foreground checks and three matching preview names. Verify the installer Finish button separately.
+
+## Snipping area
+
+In a fresh Windows Sandbox profile, launch Shotbase with its default settings and prepare the same Pattern.exe and results directory as above. Run this test before changing any capture settings.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\SnippingArea.ps1
+
+The test launches capture with Ctrl+Shift+4, switches Rectangle → Fullscreen → Rectangle in the toolbar, checks that Select preserves the selection, then verifies a new capture starts in Rectangle and saves a fullscreen PNG with the expected dimensions. It leaves one screenshot in the guest library.

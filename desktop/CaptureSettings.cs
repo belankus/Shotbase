@@ -27,7 +27,9 @@ public sealed partial class Gallery
 
     void InitializeCapture()
     {
-        CaptureEnabled.IsChecked=File.Exists(CaptureMarker);
+        // Older builds wrote the shortcut and removed the marker on explicit opt-out.
+        CaptureEnabled.IsChecked=File.Exists(CaptureMarker) ||
+            (!File.Exists(ShortcutPath) && Environment.GetEnvironmentVariable("SHOTBASE_HOME")==null);
         try{
             var key=File.Exists(ShortcutPath)?File.ReadAllText(ShortcutPath).Trim():"4";
             CaptureShortcut.SelectedIndex=key switch {"5"=>1,"off"=>2,_=>0};

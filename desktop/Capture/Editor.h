@@ -148,13 +148,13 @@ struct Editor {
     Document doc{shot};
     HWND wnd{}, status{};
     HFONT font{};
-    enum Tool {Select=1,Redact,Undo,Redo,Save,Share,Cancel,Blur,Pixelate,Box,Copy,Library};
-    static constexpr int order[]={Select,Redact,Blur,Pixelate,Box,Undo,Redo,Copy,Library,Save,Share,Cancel};
+    enum Tool {Select=1,Redact,Undo,Redo,Save,Share,Cancel,Blur,Pixelate,Box,Copy,Library,AreaMenu};
+    static constexpr int order[]={Select,AreaMenu,Redact,Blur,Pixelate,Box,Undo,Redo,Copy,Library,Save,Share,Cancel};
     std::wstring profile;
     SavedPreview saved;
     Tool active=Select;
     Effect effect=Effect::Solid;
-    std::array<HWND,12> buttons{};
+    std::array<HWND,13> buttons{};
     RECT bounds{0,0,shot.width,shot.height}, initial{}, pending{}, bar{};
     POINT anchor{};
     int drag=0;
@@ -229,7 +229,7 @@ struct Editor {
     void setup(HWND window){
         wnd=window;
         font=CreateFontW(-px(13),0,0,0,FW_MEDIUM,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-        const wchar_t* labels[]={L"&Select",L"&Redact",L"&Undo",L"Redo",L"Save &As",L"S&hare",L"&Cancel",L"Blur",L"Pixelate",L"Box",L"Copy",L"Save"};
+        const wchar_t* labels[]={L"&Select",L"&Redact",L"&Undo",L"Redo",L"Save &As",L"S&hare",L"&Cancel",L"Blur",L"Pixelate",L"Box",L"Copy",L"Save",L"Snipping area"};
         for(int id:order){
             int i=id-1;
             buttons[i]=CreateWindowExW(0,L"BUTTON",labels[i],WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,
@@ -248,8 +248,9 @@ struct Editor {
     void layout(){
         auto r=doc.selection;
         int gap=px(7), cell=px(74), row=px(59);
-        int cols=std::clamp((shot.width-gap*2)/cell,1,12);
-        int w=cols*cell+gap, h=((12+cols-1)/cols)*row+px(35);
+        int extra=px(18), arrow=px(26);
+        int cols=std::clamp((shot.width-gap*2-extra)/cell,1,12);
+        int w=cols*cell+gap+extra, h=((12+cols-1)/cols)*row+px(35);
         int x=selected()?(r.left+r.right-w)/2:(shot.width-w)/2;
         int y=selected()?r.bottom+gap*2:gap*3;
         if(y+h>shot.height && selected()) y=r.top-h-gap*2;
@@ -257,10 +258,16 @@ struct Editor {
         y=std::clamp(y,0,std::max(0,shot.height-h));
         bar={x,y,x+w,y+h};
         // Commit the whole toolbar in one window-manager operation.
-        auto batch=BeginDeferWindowPos(13);
+        auto batch=BeginDeferWindowPos(14);
         auto flags=SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS|(hidden || drag?SWP_HIDEWINDOW:SWP_SHOWWINDOW);
-        for(int i=0;i<12 && batch;i++)
-            batch=DeferWindowPos(batch,buttons[order[i]-1],nullptr,x+gap+(i%cols)*cell,y+gap+(i/cols)*row,cell-gap,row-gap,flags);
+        for(int i=0;i<int(buttons.size()) && batch;i++){
+            int id=order[i], slot=i?i-1:0;
+            int left=x+gap+(slot%cols)*cell+(slot && slot<cols?extra:0);
+            int size=cell-gap;
+            if(id==Select) size+=extra-arrow-px(2);
+            if(id==AreaMenu){left+=size+extra-arrow; size=arrow;}
+            batch=DeferWindowPos(batch,buttons[id-1],nullptr,left,y+gap+(slot/cols)*row,size,row-gap,flags);
+        }
         if(batch)batch=DeferWindowPos(batch,status,nullptr,x+gap,y+h-px(30),w-gap*2,px(25),flags);
         check_bool(batch && EndDeferWindowPos(batch));
         EnableWindow(buttons[Undo-1],doc.applied>0);
@@ -344,9 +351,9 @@ struct Editor {
         if(redact && !IsRectEmpty(&pending)) DrawFocusRect(dc,&pending);
         if(!hidden && !drag){
             style.background(dc,bar,dpi);
-            if(width(bar)==12*px(74)+px(7)){
+            if(width(bar)==12*px(74)+px(7)+px(18)){
                 for(int col:{5,7,11}){
-                    LONG x=bar.left+col*px(74)+px(7)/2;
+                    LONG x=bar.left+px(18)+col*px(74)+px(7)/2;
                     RECT line{x,bar.top+px(16),x+1,bar.top+px(50)};
                     SetDCBrushColor(dc,style.line);
                     FillRect(dc,&line,(HBRUSH)GetStockObject(DC_BRUSH));
@@ -470,6 +477,27 @@ struct Editor {
         output::publish(file,data);
         saved.image=std::move(image);
     }
+    void chooseArea(){
+        if(drag) return;
+        auto menu=CreatePopupMenu();
+        if(!menu) return;
+        RECT pos{};
+        GetWindowRect(buttons[AreaMenu-1],&pos);
+        AppendMenuW(menu,MF_STRING,1,L"&Rectangle");
+        AppendMenuW(menu,MF_STRING,2,L"&Fullscreen\tCtrl+A");
+        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,pos.left,pos.bottom,0,wnd,nullptr);
+        DestroyMenu(menu);
+        if(!choice) return;
+        if(!IsRectEmpty(&pending)){
+            note=L"Press Enter to apply the pending edit or S to discard it.";
+        }else{
+            doc.selection=choice==2?bounds:RECT{};
+            redact=false;
+            note.clear();
+        }
+        SetFocus(wnd);
+        layout();
+    }
     void command(int id){
         if(drag) return;
         note.clear();
@@ -579,7 +607,7 @@ static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
                 }
                 break;
             case WM_DRAWITEM:
-                if(wp>=1 && wp<=12 && e->style.surface){
+                if(wp>=1 && wp<=13 && e->style.surface){
                     e->style.button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp),e->font,e->dpi,wp==(e->redact?UINT(e->active):1u));
                     return TRUE;
                 }
@@ -599,7 +627,10 @@ static LRESULT CALLBACK preview(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
                 if(e->drag){e->drag=0;e->doc.selection=e->initial;e->pending={};e->layout();}
                 return 0;
             case WM_COMMAND:
-                if(HIWORD(wp)==BN_CLICKED) e->command(LOWORD(wp));
+                if(HIWORD(wp)==BN_CLICKED){
+                    if(LOWORD(wp)==Editor::AreaMenu) e->chooseArea();
+                    else e->command(LOWORD(wp));
+                }
                 return 0;
             case WM_KEYDOWN:
                 if(e->key(int(wp),GetKeyState(VK_CONTROL)<0,GetKeyState(VK_SHIFT)<0))return 0;

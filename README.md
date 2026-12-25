@@ -7,13 +7,15 @@ Organize screenshots locally on **Windows 11 x64**. Shotbase watches your folder
 ## Get started
 
 - **[Install Shotbase from the Microsoft Store](https://apps.microsoft.com/detail/9NB48KCQLWFK)** for Windows 11 24H2 or later (x64).
-- **[Download from GitHub](https://github.com/belankus/Shotbase/releases)** for the per-user MSI or portable ZIP. The v0.3.0 GitHub packages are unsigned. Compare the download’s SHA-256 with SHA256SUMS.txt using PowerShell’s Get-FileHash before running the MSI or extracting the entire ZIP.
+- **[Download from GitHub](https://github.com/belankus/Shotbase/releases)** for the per-user MSI or portable ZIP. The v0.3.6 GitHub packages are unsigned. Compare the download’s SHA-256 with SHA256SUMS.txt using PowerShell’s Get-FileHash before running the MSI or extracting the entire ZIP.
 
 Open Shotbase and press **Alt+S** to review the folders it watches. Store and GitHub releases may have different features.
 
-## Capture a region (v0.3.0 and later)
+## Take a screenshot in v0.3.6
 
-In **Settings → Capture**, turn on **Enable capture preview**. Press **Ctrl+Shift+4** on one SDR display, drag a region and use **Redact** to cover sensitive details. **Ctrl+L** saves to the Shotbase subfolder of your Windows Screenshots folder by default. See the [capture guide](GUIDE.md#capture-preview-experimental-builds) for shortcuts and privacy details.
+The save folder is monitored automatically, including existing images. Change it under **Settings → Capture** before removing it from monitored folders. New profiles start with source app estimates enabled. You can turn them off under **Settings → Application context**.
+
+Screenshot capture is on by default for new profiles. Press **Ctrl+Shift+4** and drag a rectangle, or use the arrow beside **Select** to choose **Fullscreen** on the current SDR monitor. Review the selection and use **Redact** to cover sensitive details. Press **Enter** to save a uniquely named PNG in **Screenshots\Shotbase**. Click the notification to open it in the gallery. **Ctrl+S** opens Save As. See the [capture guide](GUIDE.md#screenshot-capture) for shortcuts and privacy details.
 
 ## Find and organize screenshots
 

@@ -57,6 +57,9 @@ pub fn owns_capture(pid: u32) -> bool {
 }
 
 fn capture() {
+    if CAPTURE_LABEL.with_borrow(|label| label.is_none()) {
+        return;
+    }
     let previous = HOST.load(Ordering::Acquire);
     if previous != 0 {
         // Dismiss only our own saved preview before the next frame is acquired.
@@ -78,6 +81,7 @@ fn capture() {
             .arg("--capture")
             .arg(PROFILE.get().unwrap())
             .env("SHOTBASE_AGENT_PID", std::process::id().to_string())
+            .env("SHOTBASE_CAPTURE_PREVIEW", "1")
             .spawn()
     });
     match result {
@@ -102,17 +106,19 @@ fn reload_capture(hwnd: HWND) -> isize {
     CAPTURE_LABEL.with_borrow_mut(|slot| *slot = None);
     if env::var_os("SHOTBASE_CAPTURE_PREVIEW").as_deref() != Some("1".as_ref())
         && !std::path::Path::new("capture-preview.enabled").is_file()
+        && (env::var_os("SHOTBASE_HOME").is_some()
+            || std::path::Path::new("capture-shortcut.txt").exists())
     {
         return 0;
     }
     let choice = std::fs::read_to_string("capture-shortcut.txt").unwrap_or_default();
     let (key, label) = match choice.trim() {
-        "5" => (b'5', "Capture preview\tCtrl+Shift+5"),
+        "5" => (b'5', "Take screenshot\tCtrl+Shift+5"),
         "off" => {
-            CAPTURE_LABEL.with_borrow_mut(|slot| *slot = Some("Capture preview"));
+            CAPTURE_LABEL.with_borrow_mut(|slot| *slot = Some("Take screenshot"));
             return 1;
         }
-        _ => (b'4', "Capture preview\tCtrl+Shift+4"),
+        _ => (b'4', "Take screenshot\tCtrl+Shift+4"),
     };
     let registered = unsafe {
         RegisterHotKey(
@@ -126,7 +132,7 @@ fn reload_capture(hwnd: HWND) -> isize {
         *slot = Some(if registered != 0 {
             label
         } else {
-            "Capture preview (shortcut unavailable)"
+            "Take screenshot (shortcut unavailable)"
         })
     });
     if registered != 0 { 1 } else { 2 }
@@ -152,11 +158,34 @@ pub fn signal(action: &str) -> bool {
     }
 }
 
+// Window activation is requested by a user gesture, never by a background refresh.
+// The tray owns the gesture but the WinUI process restores and activates its HWND.
+unsafe extern "system" fn grant_gallery(hwnd: HWND, key: LPARAM) -> i32 {
+    unsafe {
+        if GetPropW(hwnd, key as *const u16) as usize != 1 {
+            return 1;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != 0 {
+            AllowSetForegroundWindow(pid);
+        }
+        0
+    }
+}
+
 pub(crate) fn launch(action: &str) {
+    if let Some(profile) = PROFILE.get() {
+        let key = wide(profile);
+        unsafe { EnumWindows(Some(grant_gallery), key.as_ptr() as LPARAM) };
+    }
     if !signal(action) {
         let path = env::current_exe().unwrap().with_file_name("Shotbase.exe");
-        if let Err(e) = Command::new(path).arg(action).spawn() {
-            eprintln!("{e}")
+        match Command::new(path).arg(action).spawn() {
+            Ok(child) => unsafe {
+                AllowSetForegroundWindow(child.id());
+            },
+            Err(e) => eprintln!("{e}"),
         }
     }
 }

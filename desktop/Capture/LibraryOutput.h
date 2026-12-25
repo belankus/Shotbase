@@ -52,6 +52,8 @@ static JsonObject requestCapture(const std::wstring& profile,const fs::path& fil
                                       OPEN_EXISTING,SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION,nullptr)};
     ULONG server{};
     require(channel && GetNamedPipeServerProcessId(channel.get(),&server) && server==wcstoul(pid,nullptr,10));
+    // Only a click on the saved preview can delegate activation to this agent.
+    if(open) AllowSetForegroundWindow(server);
     DWORD length{};
     check_bool(WriteFile(channel.get(),line.data(),DWORD(line.size()),&length,nullptr));
     require(length==line.size());

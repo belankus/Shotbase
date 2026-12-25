@@ -278,7 +278,7 @@
         <Border Style="{StaticResource SettingsCard}">
          <StackPanel Spacing="10">
           <TextBlock Text="Capture" FontWeight="SemiBold" FontSize="16" AutomationProperties.HeadingLevel="Level2"/>
-          <CheckBox x:Name="CaptureEnabled" Content="Enable capture preview" Click="ChangeCapture"/>
+          <CheckBox x:Name="CaptureEnabled" Content="Enable screenshot capture" Click="ChangeCapture"/>
           <ComboBox x:Name="CaptureShortcut" Header="Capture shortcut" MinWidth="180" SelectionChanged="ChangeCaptureShortcut">
            <ComboBoxItem Content="Ctrl+Shift+4"/>
            <ComboBoxItem Content="Ctrl+Shift+5"/>

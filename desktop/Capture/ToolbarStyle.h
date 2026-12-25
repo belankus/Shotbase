@@ -58,7 +58,7 @@ struct ToolbarStyle {
         surface=CreateSolidBrush(panel);
     }
 
-    void setup(HWND owner,const std::array<HWND,12>& buttons,UINT dpi){
+    void setup(HWND owner,const std::array<HWND,13>& buttons,UINT dpi){
         INITCOMMONCONTROLSEX common{sizeof(common),ICC_WIN95_CLASSES};
         check_bool(InitCommonControlsEx(&common));
         refresh();
@@ -67,11 +67,11 @@ struct ToolbarStyle {
         tips=CreateWindowExW(WS_EX_TOPMOST|WS_EX_NOACTIVATE,TOOLTIPS_CLASSW,nullptr,
             WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX,0,0,0,0,owner,nullptr,nullptr,nullptr);
         if(!tips) return;
-        static const wchar_t* hints[]={L"Select or move region (S)  •  Select all (Ctrl+A)",
+        static const wchar_t* hints[]={L"Select or move region (S)",
             L"Draw a solid mask (R)  •  Apply keyboard mask (Enter)",L"Undo (Ctrl+Z)",L"Redo (Ctrl+Y)",
             L"Save As (Ctrl+S)",L"Share the final PNG (Alt+H)",L"Cancel capture (Esc)",
-            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save (Enter or Ctrl+L)"};
-        for(int i=0;i<12;++i){
+            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save (Enter or Ctrl+L)",L"Snipping area: Rectangle or Fullscreen (Ctrl+A)"};
+        for(int i=0;i<int(buttons.size());++i){
             TOOLINFOW tool{TTTOOLINFOW_V2_SIZE};
             tool.hwnd=owner;
             tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;
@@ -132,6 +132,17 @@ struct ToolbarStyle {
         SetBkMode(dc,TRANSPARENT);
         SetTextColor(dc,fg);
         SelectObject(dc,symbols);
+        if(index==12){
+            int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+            auto pen=CreatePen(PS_SOLID,px(2),fg);
+            auto old=SelectObject(dc,pen);
+            POINT points[]={{x-px(4),y-px(2)},{x,y+px(2)},{x+px(4),y-px(2)}};
+            Polyline(dc,points,3);
+            SelectObject(dc,old);
+            DeleteObject(pen);
+            RestoreDC(dc,saved);
+            return;
+        }
         RECT glyph=r;
         glyph.bottom=r.top+px(29);
         if(index==1){

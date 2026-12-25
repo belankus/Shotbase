@@ -139,8 +139,8 @@ static void editorProbe(Editor& editor){
         }
     }
     log<<"PASS selection extremes. Tooltips "<<SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)<<std::endl;
-    require(SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)==12);
-    log<<"PASS small, nearly full, full selection and 12 tooltip registrations"<<std::endl;
+    require(SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)==13);
+    log<<"PASS small, nearly full, full selection and 13 tooltip registrations"<<std::endl;
     d.selection={};
     editor.layout();
 }
