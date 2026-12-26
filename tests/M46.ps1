@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M46",[switch]$Dense,[switch]$InstalledRuntime)
+param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M46",[switch]$Dense,[switch]$InstalledRuntime,[switch]$DirectEnhanced,[switch]$TestClipboard)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 $previousPython=$env:SHOTBASE_ENHANCED_PYTHON
 if($InstalledRuntime){$env:SHOTBASE_ENHANCED_PYTHON=$null}
@@ -25,9 +25,11 @@ try{
     (Find-Control RadioButton 'New screenshots only').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Click-Button Save
     Wait-Check 'Manual extraction available' {Find-Control Button 'Extract text'}
-    Click-Button 'Extract text'
     $id=((Invoke-Library shots.list).items|Where-Object name -eq 'Sample.png').id
-    Wait-Check 'Indexed' {(Invoke-Library ocr.get @{shotId=$id}).status -eq 'indexed'}
+    if(!$DirectEnhanced){
+        Click-Button 'Extract text'
+        Wait-Check 'Indexed' {(Invoke-Library ocr.get @{shotId=$id}).status -eq 'indexed'}
+    }
     Wait-Check 'Enhanced available' {Find-Control Button 'Enhanced OCR'}
     $baseline=(Get-Process -Id $agent.ProcessId).WorkingSet64
     $peak=0
@@ -50,6 +52,18 @@ try{
     if($row.engine -ne 'paddle/v5-latin' -or $row.text -notmatch 'Project (notes|planning)' -or !$peak){throw "Enhanced failed $($row.error)"}
     Wait-Check 'Paddle preview' {Get-Elements | Where-Object {$_.Current.Name -like 'PaddleOCR Mobile*'}}
     Wait-Check 'Worker exited' {!(Get-CimInstance Win32_Process -Filter "Name='python.exe' AND ParentProcessId=$($agent.ProcessId)")}
+    Wait-Check 'Copy text available' {Find-Control Button 'Copy text'}
+    if($TestClipboard){
+        Add-Type -AssemblyName System.Windows.Forms
+        if($env:USERNAME -ne 'WDAGUtilityAccount' -or $env:SHOTBASE_PRIVATE_TEST_CLIPBOARD -ne '1'){
+            throw 'Copy test requires an isolated guest clipboard'
+        }
+        [Windows.Forms.Clipboard]::SetText('OCR clipboard sentinel')
+        if([Windows.Forms.Clipboard]::GetText() -ne 'OCR clipboard sentinel'){throw 'Guest clipboard unavailable'}
+        Click-Button 'Copy text'
+        Wait-Check 'Enhanced text copied' {[Windows.Forms.Clipboard]::GetText() -match 'Project notes'}
+        [Windows.Forms.Clipboard]::Clear()
+    }
     Click-Button Back
     Set-Text 'Search filenames' 'proj'
     Check-Only 'Sample.png'

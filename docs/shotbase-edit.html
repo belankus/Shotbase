@@ -1,0 +1,119 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><title>Shotbase 0.4 · Referensi editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#20232b;background:#f4f5f8;font:14px "Segoe UI",sans-serif}main{width:min(1080px,96%);margin:22px auto}header,nav,button,.row,#props,.group,footer{display:flex;align-items:center;gap:6px}header,footer{justify-content:space-between}header{margin-bottom:16px}strong{font-weight:600;font-size:19px}small,footer{font-size:13px;color:#586374}button,input,select{font:inherit;color:inherit;border:0;border-radius:5px;background:transparent;height:34px;padding:0 10px}button{justify-content:center;cursor:pointer;min-width:34px}button:hover:enabled{background:#0001}button:active{opacity:.75}button:disabled{opacity:.36;cursor:default}button[aria-pressed=true]{color:white;background:#0067b8}button:focus-visible{outline:2px solid #0067b8;outline-offset:1px}.group{background:white;border:1px solid #0001;padding:3px;gap:2px;border-radius:8px}.group button{height:29px;font-size:13px;padding:0 14px}section{padding:36px 0 24px;border-radius:16px;background:radial-gradient(ellipse at 85% 18%,#c5cbdf,transparent 65%),linear-gradient(120deg,#bac5d3,#e2e5ed);min-height:650px;overflow:auto}
+#frame{width:min(834px,91%);margin:auto;position:relative;outline:1px solid white}#paper{overflow:hidden;position:relative}svg{display:block}#art{width:100%;touch-action:none;user-select:none;cursor:crosshair}#marks text{cursor:move}#marks>*{cursor:move}nav,#props{background:#fbfbfc;box-shadow:0 5px 18px #14233924,0 1px 3px #14233917;border-radius:9px;width:fit-content;margin:18px auto 0;padding:5px;gap:2px}nav button{width:40px;height:36px;padding:0}nav svg{width:19px;height:19px}hr{border:0;width:1px;height:20px;background:#0002;margin:0 6px}#props{margin-top:9px;padding:10px 14px;gap:9px;flex-wrap:wrap;max-width:96%;justify-content:center}#props:empty{display:none}#props b{font-weight:600}input:not([type=range]),select{background:white;border:1px solid #0002;border-bottom-color:#0005}input[type=range]{width:88px;accent-color:#0067b8;margin:0;padding:0}input[type=color]{width:30px;padding:2px;cursor:pointer}label{display:flex;align-items:center;gap:6px;font-size:13px}.dot{border-radius:50%;height:22px;min-width:22px;padding:0;background:var(--c)!important;box-shadow:inset 0 0 0 1px #0002}.dot[aria-pressed=true]{outline:2px solid #0067b8;outline-offset:2px}footer{margin-top:10px}.knob{position:absolute;background:white;width:9px;height:9px;box-shadow:0 1px 4px #0006;border-radius:10px;transform:translate(-50%,-50%)}.knob:nth-of-type(even){width:22px;height:4px}.knob.side{width:4px;height:22px}.tag{position:absolute;left:50%;top:-29px;transform:translateX(-50%);font-size:12px;color:white;background:#242833;border-radius:4px;padding:3px 9px}#status{text-align:center;margin:16px auto 0;color:#354459;font-size:13px}#presets{margin:0 auto 16px;width:fit-content}#presets button{font-size:13px}#presets button[aria-pressed=true]{background:#e1ecfb;color:#00589a;font-weight:600}#props input[type=text]{width:152px}#props output{min-width:28px;font-variant-numeric:tabular-nums}#reset{color:#005fa8}#frame.edit .knob,#frame.edit .tag{display:none}#frame.edit{outline:none}
+#props select{appearance:none;padding:0 36px 0 12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%2320232b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;cursor:pointer}
+@media(forced-colors:active){#props select{appearance:auto;background-image:none;padding-right:12px}}
+#more{position:absolute;margin:0;padding:5px;width:226px;border:1px solid #0001;background:#fafafa;border-radius:9px;box-shadow:0 5px 22px #10182832;z-index:5}#more button{width:100%;padding:0 12px;justify-content:space-between}#more hr{width:auto;height:1px;margin:4px}#more kbd{font:12px "Segoe UI";opacity:.7}nav{position:relative}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6caada"/><stop offset=".64" stop-color="#ffe5c4"/><stop offset="1" stop-color="#f4b799"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#afcdde"/><stop offset="1" stop-color="#548da9"/></linearGradient>
+<g id="view"><path fill="url(#sky)" d="M0 0H1000V440H0Z"/><circle cx="655" cy="162" r="44" fill="#fff4ce"/>
+<path fill="#94a6bc" d="M0 161L110 100 235 199 365 122 420 167 453 148 573 220 709 193 791 121 824 146 903 82 1000 181V320H0Z"/>
+<path fill="#6a8ca7" d="M0 124L135 163 275 233 330 213 413 242 522 225 617 252 744 201 766 204 887 158 1000 115V310H0Z"/>
+<path fill="url(#sea)" d="M0 258H1000V440H0Z"/>
+<path fill="#365f78" d="M0 169Q110 169 267 253L480 274 0 296ZM1000 152L806 222 742 251 620 264 1000 283Z"/>
+<path fill="none" stroke="#fff1cf" stroke-width="3" opacity=".75" d="M572 281h118m-95 10h133m-114 12h68m-106 11h92m-38 16h84m-99 13h37"/>
+<path fill="#204355" d="M0 266L160 301 334 371 487 440H0ZM1000 277L877 301 711 410 596 440H1000Z"/>
+<path fill="#102f40" d="M0 309L205 393 370 440H0ZM1000 335L815 410 745 440H1000Z"/>
+<path fill="#fcf7e6" d="M520 262v-43l-26 43Z"/><path fill="#27465a" d="M488 266h47l-9 7h-30Z"/></g></defs></svg>
+
+<main><header><div class="row"><strong>Shotbase</strong>　<small>Editor screenshot</small></div><div class="group" id="layout"><button>Compact</button><button>Extended</button></div></header>
+<div class="row" id="presets"><button>Seleksi</button><button>Teks</button><button>Highlight</button><button>Redact</button><button>Latar</button></div>
+<section><div id="frame"><div id="paper"><svg id="art" viewBox="0 0 1000 440">
+<defs><filter id="soft"><feGaussianBlur stdDeviation="10"/></filter><filter id="pixels" x="0" y="0" width="100%" height="100%"><feFlood x="0" y="0" width="3" height="3"/><feComposite width="11" height="11" in2="SourceGraphic" operator="in"/><feTile/><feMorphology operator="dilate" radius="6"/></filter></defs>
+<use href="#view"/><g id="marks"></g></svg></div><div class="tag">1000 × 440 px</div></div>
+<nav id="bar"></nav><div id="props"></div><div id="status"></div></section>
+<footer><span>Prototipe interaktif · Perubahan hanya berlaku pada gambar contoh.</span><button id="reset">Atur ulang</button></footer></main>
+<script>
+const $=s=>document.querySelector(s),frame=$('#frame'),paper=$('#paper'),art=$('#art'),marks=$('#marks'),bar=$('#bar'),props=$('#props');
+for(let [x,y] of [[0,0],[50,0],[100,0],[100,50],[100,100],[50,100],[0,100],[0,50]]){let p=document.createElement('span');p.className='knob'+(y===50?' side':'');p.style.cssText='left:'+x+'%;top:'+y+'%';frame.append(p)}
+const icons={
+More:'M5 12h.5 M12 12h.5 M19 12h.5',Cancel:'M5 5L19 19M5 19L19 5',
+Select:'M4 3 20 14 13 15 9 22Z',Edit:'M4 16 17 3Q18 2 21 6L8 20 3 21Z M14 6 18 10',Back:'M20 12H4M11 5 4 12 11 19',Redact:'M4 5H20M4 19H15M2 9H22V15H2Z M3 12H21',Blur:'M12 2Q4 11 4 14A8 8 0 0 0 20 14Q20 11 12 2Z M8 14Q8 17 11 18',Pixelate:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',Text:'M4 7V4H20V7M12 4V20M8 20H16',Highlight:'M4 16 14 6 19 11 9 21ZM14 6 17 3 22 8 19 11M6 18 2 22H8M13 21H22',Pen:'M3 20 8 19 21 6 18 3 5 16ZM13 21H21',Arrow:'M4 20 20 4M9 4H20V15',Box:'M3 5H21V19H3Z',Background:'M3 4H21V20H3ZM3 17 9 11 13 15 16 12 21 17M16 8h.5',Undo:'M10 5 3 11 10 17M3 11H15Q21 11 21 19',Redo:'M14 5 21 11 14 17M21 11H9Q3 11 3 19',Copy:'M8 3H20V16H8ZM4 8V21H15',Save:'M4 3H17L21 7V21H4ZM8 3V10H16V3M8 21V15H17V21',Delete:'M4 6H20M9 3H15M6 6 7 21H17L18 6M10 10V17M14 10V17'};
+const defaults={Text:{text:'Danau Senja',size:48,color:'#182d46',bg:'Bening',font:'Segoe UI',bold:true},Highlight:{color:'#ffe35a',opacity:75,stroke:34},Redact:{color:'#111827'},Arrow:{color:'#ffffff',stroke:5},Box:{color:'#ffffff',stroke:4},Pen:{color:'#0067b8',stroke:5},Blur:{},Pixelate:{}};
+const base={items:[{type:'Highlight',x:87,y:146,dx:300,dy:-8,...defaults.Highlight},{type:'Text',x:94,y:149,...defaults.Text},{type:'Arrow',x:628,y:219,dx:-82,dy:36,...defaults.Arrow}],bg:{kind:'Gradient',pad:26,radius:12,shadow:25,color:'#d2def6'}};
+let data,tool,selected,extended=false,undo=[],redo=[],drag,settings;
+const highlightColors=['#ffe35a','#9cf2b9','#82dcff','#f7a5c7','#c5a4ff'],colors=['#182d46','#ffffff','#0067b8','#c63451','#00856b'];
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+function render(){
+let b=data.bg;frame.style.background=b.kind==='Gradient'?'linear-gradient(120deg,#d7d9ff,#f3d9e6 55%,#ffdbba)':b.kind==='Solid'?b.color:'transparent';frame.style.padding=(b.kind==='Tanpa'?0:b.pad)+'px';paper.style.borderRadius=(b.kind==='Tanpa'?0:b.radius)+'px';paper.style.boxShadow=b.kind==='Tanpa'?'none':'0 8px 22px rgba(18,34,64,'+b.shadow/100+')';
+marks.innerHTML=data.items.map((a,i)=>{
+let {x,y,dx,dy,color:c,stroke:w,type:t}=a,s='',X=x+dx,Y=y+dy;
+if(t==='Text')s='<text font-family="'+a.font+'" fill="'+c+'" font-weight="'+(a.bold?650:400)+'" font-size="'+a.size+'">'+esc(a.text)+'</text>';
+else if(t==='Highlight'||t==='Arrow'){s='<path d="M0 0L'+dx+' '+dy+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" opacity="'+(a.opacity??100)/100+'"/>';if(t==='Arrow')s+='<path d="M-16 -10L0 0 -16 10" transform="translate('+dx+' '+dy+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')" fill="none" stroke="'+c+'" stroke-linecap="round" stroke-width="'+w+'"/>'}
+else if(t==='Pen')s='<polyline points="'+a.points.join(' ')+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+else {let r='<rect x="'+Math.min(dx,0)+'" y="'+Math.min(dy,0)+'" width="'+Math.abs(dx)+'" height="'+Math.abs(dy)+'" ';
+if(t==='Blur'||t==='Pixelate')s='<clipPath id="cut'+i+'">'+r+'/></clipPath><g clip-path="url(#cut'+i+')"><use href="#view" x="'+(-x)+'" y="'+(-y)+'" filter="url(#'+(t==='Blur'?'soft':'pixels')+')"/></g>';
+else s+=r+'fill="'+(t==='Box'?'none':c)+'" stroke="'+c+'" stroke-width="'+(w||0)+'"/>'}
+return '<g data-i="'+i+'" transform="translate('+x+' '+y+')">'+s+'</g>'}).join('');
+for(let g of marks.children){let i=+g.dataset.i,a=data.items[i],r=g.getBBox(),pad=(a.stroke||0)/2,rect='<rect x="'+(r.x-9-pad)+'" y="'+(r.y-4-pad)+'" width="'+(r.width+18+pad*2)+'" height="'+(r.height+8+pad*2)+'" rx="4" ';
+if(a.type==='Text'&&a.bg!=='Bening')g.insertAdjacentHTML('afterbegin',rect+'fill="'+(a.bg==='Putih'?'white':'#1e293b')+'"/>');
+if(i===selected && a.type!=='Highlight')g.insertAdjacentHTML('beforeend',rect+'fill="none" stroke="#0067b8" stroke-width="1.5" stroke-dasharray="5 4" pointer-events="none"/>')}
+}
+const presets=['Select','Text','Highlight','Redact','Background'];
+function save(){undo.push(JSON.stringify(data));redo=[]}
+function choose(t,i=-1){tool=t;selected=i;refresh()}
+function refresh(){render();toolbar();properties()}
+function overflow(){
+let owner=bar.querySelector('[aria-label=More]'),m=document.createElement('menu');
+if($('#more')){$('#more').remove();return}
+m.id='more';bar.append(m);m.style.right='6px';m.style.bottom='52px';
+for(let [title,key] of [['Save As…','Ctrl+S'],['Share','Alt+H'],[extended?'Compact':'Extended','']]){
+if(!key)m.append(document.createElement('hr'));
+let b=document.createElement('button');b.innerHTML=title+'<kbd>'+key+'</kbd>';m.append(b);
+b.onclick=()=>{m.remove();if(!key){extended=!extended;toolbar()}else $('#status').textContent=title+' · Simulasi tanpa menyimpan atau mengirim file.'}}
+m.querySelector('button').focus()
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#more,[aria-label=More]'))$('#more')?.remove()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#more')?.remove();bar.querySelector('[aria-label=More]').focus()}});
+function action(t){
+if(t==='More')return overflow();
+if(t==='Cancel')return choose('Select');
+if(t==='Edit')return choose('Text',data.items.findIndex(i=>i.type==='Text'));
+if(t==='Back')return choose('Select');
+if(t==='Undo'||t==='Redo'){let [src,dest]=t==='Undo'?[undo,redo]:[redo,undo];if(src.length){dest.push(JSON.stringify(data));data=JSON.parse(src.pop());choose(tool)}return}
+if(t==='Copy'||t==='Save'){$('#status').textContent=t+' · Simulasi saja. Tidak ada file atau isi clipboard yang diubah.';return}
+if(t==='Delete'){save();data.items.splice(selected,1);return choose(tool)}
+choose(t,data.items.findLastIndex(a=>a.type===t))}
+function toolbar(){
+frame.classList.toggle('edit',tool!=='Select');bar.replaceChildren();
+let tools=['Redact','Blur','Pixelate','|','Text','Highlight','Pen','Arrow','Box','|','Background'];
+let list=extended?['Select','|',...tools]:tool==='Select'?['Select','Edit']:['Back','|',...tools];
+for(let t of [...list,'|','Undo','Redo','|','Copy','Save','More','Cancel']){
+if(t==='|'){bar.append(document.createElement('hr'));continue}
+let b=document.createElement('button');b.setAttribute('aria-label',t);b.title=t;b.ariaPressed=tool===t;b.disabled=(t==='Undo'&&!undo.length)||(t==='Redo'&&!redo.length);b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[t]+'"/></svg>';b.onclick=()=>action(t);bar.append(b)}
+document.querySelectorAll('#presets button').forEach((b,i)=>b.ariaPressed=presets[i]===tool);document.querySelectorAll('#layout button').forEach((b,i)=>b.ariaPressed=!!i===extended);
+$('#status').textContent=tool==='Select'?'Klik Edit untuk membuka alat anotasi.':tool==='Background'?'Latar membingkai seluruh screenshot.':tool==='Text'?'Klik gambar untuk menambah teks. Seret teks untuk memindahkannya.':tool==='Redact'?'Seret untuk menutup area dengan warna solid. Gambar asli tetap ada dalam prototipe.':'Seret pada gambar untuk menggambar. Seret objek yang dipilih untuk memindahkannya.'}
+function properties(){
+props.replaceChildren();if(tool==='Select')return;
+let item=tool==='Background'?data.bg:selected>=0?data.items[selected]:settings[tool];
+let add=h=>{props.insertAdjacentHTML('beforeend',h);return props.lastElementChild};
+function bind(k,v){save();item[k]=v;if(settings[tool])settings[tool][k]=v;render();toolbar()}
+function dropdown(k,arr,label=''){let s=add('<label>'+label+'<select aria-label="'+k+'">'+arr.map(v=>'<option>'+v+'</option>').join('')+'</select></label>').lastChild;s.value=item[k];s.onchange=()=>{bind(k,s.value);properties()}}
+function range(k,min,max,label){let l=add('<label>'+label+'<input type="range" min="'+min+'" max="'+max+'" value="'+item[k]+'"><output>'+item[k]+'</output></label>');l.firstElementChild.oninput=e=>{bind(k,+e.target.value);l.lastChild.value=item[k]}}
+function palette(){for(let c of tool==='Highlight'?highlightColors:colors){let b=add('<button class="dot" style="--c:'+c+'" aria-label="'+c+'" aria-pressed="'+(c===item.color)+'"></button>');b.onclick=()=>{bind('color',c);properties()}}let picker=add('<input type="color" title="Warna lain" value="'+item.color+'">');picker.onchange=()=>{bind('color',picker.value);properties()}}
+if(tool==='Background'){dropdown('kind',['Tanpa','Solid','Gradient'],'Latar');if(item.kind==='Solid')palette();if(item.kind!=='Tanpa'){range('pad',0,64,'Jarak');range('radius',0,40,'Sudut');range('shadow',0,65,'Bayangan')}return}
+if(tool==='Text'){let f=add('<input aria-label="Isi teks" type="text" maxlength="48" value="'+esc(item.text)+'">');f.oninput=()=>bind('text',f.value);dropdown('font',['Segoe UI','Arial','Georgia','Consolas']);dropdown('size',[18,24,32,40,48,56,64]);add('<button aria-label="Tebal" aria-pressed="'+item.bold+'"><b>B</b></button>').onclick=()=>{bind('bold',!item.bold);properties()};add('<hr>')}
+else add('<b>'+tool+'</b>');
+if(item.color)palette();
+if(tool==='Text'){add('<hr>');dropdown('bg',['Bening','Putih','Gelap'],'Latar teks')}
+if(item.stroke)range('stroke',2,tool==='Highlight'?80:20,'Tebal');
+if(tool==='Highlight')range('opacity',10,100,'Opasitas');
+if(['Blur','Pixelate'].includes(tool))add('<small>Seret untuk menentukan area efek.</small>');
+if(selected>=0){add('<hr>');add('<button title="Hapus objek" aria-label="Hapus objek"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none"><path d="'+icons.Delete+'"/></svg></button>').onclick=()=>action('Delete')}}
+function pt(e){let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(art.getScreenCTM().inverse());return [Math.round(p.x),Math.round(p.y)]}
+art.onpointerdown=e=>{
+if(!settings[tool]||e.button!==0)return;let [x,y]=pt(e),id=e.target.closest('[data-i]')?.dataset.i;save();art.setPointerCapture(e.pointerId);
+if(id!=null&&data.items[id].type===tool){selected=+id;let a=data.items[selected];drag={x,y,moving:true,ox:a.x,oy:a.y}}
+else{let a={x,y,type:tool,...settings[tool],dx:0,dy:0,points:['0,0']};if(tool==='Highlight'){data.items.unshift(a);selected=0}else selected=data.items.push(a)-1;drag={x,y,moving:tool==='Text',ox:x,oy:y}}
+refresh()};
+art.onpointermove=e=>{if(!drag)return;let [x,y]=pt(e),a=data.items[selected],dx=x-drag.x,dy=y-drag.y;if(drag.moving){a.x=drag.ox+dx;a.y=drag.oy+dy}else{a.dx=dx;a.dy=dy;if(tool==='Pen')a.points.push(dx+','+dy)}render()};
+art.onlostpointercapture=()=>{if(drag&&!drag.moving&&Math.hypot(data.items[selected].dx,data.items[selected].dy)<3){data=JSON.parse(undo.pop());selected=-1;refresh()}drag=null};
+document.querySelectorAll('#presets button').forEach((b,i)=>b.onclick=()=>action(presets[i]));document.querySelectorAll('#layout button').forEach((b,i)=>b.onclick=()=>{extended=!!i;toolbar()});
+function reset(){undo=[];redo=[];data=structuredClone(base);settings=structuredClone(defaults);choose('Text',1)}
+$('#reset').onclick=reset;reset();
+if(location.hash==='#More')overflow();
+if(presets.includes(location.hash.slice(1)))action(location.hash.slice(1));
+</script></html>

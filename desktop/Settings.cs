@@ -68,6 +68,7 @@ public sealed partial class Gallery
 
     internal void Settings()
     {
+        CaptureQuickTip.IsOpen=false;
         if(Viewer.Visibility==Visibility.Visible)ClosePreview();
         if(!InSettings){
             galleryScroll=Scroller(Shots)?.VerticalOffset??0;

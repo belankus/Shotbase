@@ -1,4 +1,5 @@
-﻿if($env:USERNAME -ne 'WDAGUtilityAccount' -or !(Test-Path C:\G1\Pattern.exe)){throw 'guest only'}
+﻿param([switch]$VerifyRegistration)
+if($env:USERNAME -ne 'WDAGUtilityAccount' -or !(Test-Path C:\G1\Pattern.exe)){throw 'guest only'}
 $ErrorActionPreference='Stop'
 Start-Transcript C:\Results\activation.log
 Add-Type -AssemblyName UIAutomationClient
@@ -26,12 +27,12 @@ function Click-Point($x,$y){
 }
 function Check-Front($label){
  for($j=0;$j -lt 65;$j++){
-  $app=Get-Process Shotbase -ErrorAction SilentlyContinue|Select-Object -First 1
+  $app=Get-Process Shotbase -ErrorAction SilentlyContinue|Where-Object MainWindowHandle -ne ([IntPtr]::Zero)|Select-Object -First 1
   if($app -and $app.MainWindowHandle.ToInt64() -and [Focus]::GetForegroundWindow() -eq $app.MainWindowHandle){break}
   Start-Sleep -Milliseconds 100
  }
  Start-Sleep -Milliseconds 650
- $app=Get-Process Shotbase -ErrorAction SilentlyContinue|Select-Object -First 1
+ $app=Get-Process Shotbase -ErrorAction SilentlyContinue|Where-Object MainWindowHandle -ne ([IntPtr]::Zero)|Select-Object -First 1
  $fg=[Focus]::GetForegroundWindow()
  $passed=$app -and $app.MainWindowHandle -eq $fg -and $fg.ToInt64() -and ![Focus]::IsIconic($fg)
  if(!$passed){$script:failed+=$label}
@@ -104,7 +105,7 @@ function Exit-UI {
  [void]$app.CloseMainWindow()
  if(!$app.WaitForExit(8000)){throw 'UI still running'}
 }
-function Toast-Open($label){
+function Save-Fixture {
  Cover
  [Windows.Forms.SendKeys]::SendWait('^+4')
  Start-Sleep 2
@@ -119,27 +120,74 @@ function Toast-Open($label){
  [Focus]::mouse_event(4,0,0,0,[IntPtr]::Zero)
  Start-Sleep -Milliseconds 350
  [Windows.Forms.SendKeys]::SendWait('{ENTER}')
- for($j=0;$j -lt 30;$j++){
-  $toast=[Focus]::FindWindow('Shotbase.Saved','Shotbase · Screenshot saved')
-  if($toast.ToInt64()){break}
-  Start-Sleep -Milliseconds 100
- }
- if(!$toast.ToInt64()){throw 'toast missing'}
- if([Focus]::GetForegroundWindow() -eq $toast){throw 'notification took focus before click'}
- Start-Sleep -Milliseconds 400
- $rect=[Windows.Automation.AutomationElement]::FromHandle($toast).Current.BoundingRectangle
- Click-Point ($rect.Left+$rect.Width/2) ($rect.Top+$rect.Height/2)
+}
+
+$captureGlob=[Environment]::GetFolderPath('MyPictures')+'\Screenshots\Shotbase\*.png'
+
+function Assert-Preview($label,$expected){
  Check-Front $label
- $latest=Get-ChildItem ([Environment]::GetFolderPath('MyPictures')+'\Screenshots\Shotbase\*.png')|Sort-Object CreationTimeUtc -Descending|Select-Object -First 1
- $app=Get-Process Shotbase|Select-Object -First 1
+ $app=Get-Process Shotbase|Where-Object MainWindowHandle -ne ([IntPtr]::Zero)|Select-Object -First 1
  $root=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
  for($i=0;$i -lt 20;$i++){
   $text=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'FileNameText'))
-  if($text -and !$text.Current.IsOffscreen -and $text.Current.Name -eq $latest.Name){break}
+  if($text -and !$text.Current.IsOffscreen -and $text.Current.Name -eq $expected){break}
   Start-Sleep -Milliseconds 250
  }
- if($i -eq 20){throw "Wrong preview for $label"}
- Write-Host "PASS preview $($latest.Name)"
+ if($i -eq 20){throw "Wrong preview for $label, expected $expected"}
+ Write-Host "PASS preview $expected"
+}
+
+function Save-NotificationFixture {
+ $before=@(Get-ChildItem $captureGlob -ErrorAction SilentlyContinue | ForEach-Object Name)
+ Save-Fixture
+ for($attempt=0;$attempt -lt 40;$attempt++){
+  if([Focus]::FindWindow('Shotbase.Saved','Shotbase · Screenshot saved') -ne [IntPtr]::Zero){throw 'Unexpected fallback popup'}
+  $new=Get-ChildItem $captureGlob -ErrorAction SilentlyContinue|Where-Object {$_.Name -notin $before}|Select-Object -First 1
+  if($new -and !(Get-Process shotbase-capture -ErrorAction SilentlyContinue)){
+   if($VerifyRegistration){
+    $gallery=Get-Process Shotbase | Where-Object MainWindowHandle -ne ([IntPtr]::Zero) | Select-Object -First 1
+    $probe=Start-Process -FilePath $gallery.Path -ArgumentList ('--verify-screenshot-notification "'+$new.FullName+'"') -PassThru
+    if(!$probe.WaitForExit(15000) -or $probe.ExitCode){throw "Windows did not list notification for $($new.Name)"}
+    Write-Host "PASS native registration $($new.Name)"
+   }
+   return $new.Name
+  }
+  Start-Sleep -Milliseconds 150
+ }
+ throw 'Screenshot notification fixture did not save'
+}
+
+function Open-NotificationCenterItem($name){
+ [void][Focus]::SetThreadDpiAwarenessContext([IntPtr](-4))
+ $desktop=[Windows.Automation.AutomationElement]::RootElement
+ $all=[Windows.Automation.Condition]::TrueCondition
+ $scope=[Windows.Automation.TreeScope]::Descendants
+ $clock=$desktop.FindAll($scope,$all)|Where-Object {$_.Current.Name -like 'Clock *' -and !$_.Current.IsOffscreen}|Select-Object -First 1
+ if(!$clock){throw 'Windows taskbar clock is unavailable'}
+ $r=$clock.Current.BoundingRectangle
+ Click-Point ($r.Left+$r.Width/2) ($r.Top+$r.Height/2)
+ $expanded=$false
+ for($attempt=0;$attempt -lt 30;$attempt++){
+  $visible=@($desktop.FindAll($scope,$all)|Where-Object {!$_.Current.IsOffscreen})
+  $item=$visible|Where-Object {$_.Current.Name -eq $name}|Select-Object -First 1
+  if(!$item){$item=$visible|Where-Object {$_.Current.Name -like "*$name*" -and $_.Current.BoundingRectangle.Width -lt 550}|Select-Object -First 1}
+  if($item){
+   $r=$item.Current.BoundingRectangle
+   Click-Point ($r.Left+$r.Width/2) ($r.Top+$r.Height/2)
+   return
+  }
+  if(!$expanded){
+   $expand=$visible|Where-Object {$_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+     $_.Current.Name -match '^(Show|Expand).*(more|notifications|Shotbase)'}|Select-Object -First 1
+   if($expand){
+    $r=$expand.Current.BoundingRectangle
+    Click-Point ($r.Left+$r.Width/2) ($r.Top+$r.Height/2)
+    $expanded=$true
+   }
+  }
+  Start-Sleep -Milliseconds 200
+ }
+ throw "Notification Center item missing for $name"
 }
 try{
  Tray-Open TrayCovered
@@ -149,10 +197,11 @@ try{
  Tray-Open TrayCold
  Tray-Open TrayDoubleClick -DoubleClick
 
- Toast-Open ToastCovered
- Minimize
- Toast-Open ToastMinimized
+ $first=Save-NotificationFixture
+ $second=Save-NotificationFixture
+ if($first -eq $second){throw 'Notification fixtures have the same name'}
  Exit-UI
- Toast-Open ToastCold
+ Open-NotificationCenterItem $first
+ Assert-Preview WindowsNotificationCold $first
  if($failed.Count){throw ("Foreground failed for "+($failed -join ', '))}
 }finally{if(!$pattern.HasExited){$pattern.Kill()}}

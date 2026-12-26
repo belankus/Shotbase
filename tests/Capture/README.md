@@ -49,7 +49,7 @@ Keep the G2 guest configuration, with ToolbarTest.ps1 and the latest matching Ed
     powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme contrast
     powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\ToolbarTest.ps1 -Theme system
 
-Each run stores evidence under C:\Results\<theme>. Light and dark exercise the gallery palettes against synthetic documents. Contrast selects the system-color rendering path over a busy background, without changing the operating system theme. Forced modes disable animation. System uses guest preferences. Verify the binary hash, 13 registered tooltips, four corners at five DPIs, extreme selections, forward and reverse focus, F2 visibility, redaction and exact PNG output. Inspect the screenshots. Follow with the G1 paired series in a new guest PowerShell process. Full OS contrast themes, assistive technology and physical mixed-DPI hardware need separate coverage.
+Each run stores evidence under C:\Results\<theme>. Light and dark exercise the gallery palettes against synthetic documents. Contrast selects the system-color rendering path over a busy background, without changing the operating system theme. Forced modes disable animation. System uses guest preferences. Verify the binary hash, nine registered tooltips, four corners at five DPIs, extreme selections, forward and reverse focus, F2 visibility, redaction and exact PNG output. Inspect the screenshots. Follow with the G1 paired series in a new guest PowerShell process. Full OS contrast themes, assistive technology and physical mixed-DPI hardware need separate coverage.
 
 ## Gallery activation
 
@@ -57,7 +57,7 @@ In an English Windows Sandbox guest with an interactive desktop, install the MSI
 
     powershell -NoProfile -ExecutionPolicy Bypass -File C:\Input\Activation.ps1
 
-The script drives the tray menu, tray double-click and saved preview. It closes and reopens the gallery and saves three synthetic screenshots. Check activation.log for seven successful foreground checks and three matching preview names. Verify the installer Finish button separately.
+The script drives the tray menu and tray double-click, saves two synthetic screenshots, closes the gallery, then opens the first screenshot from Notification Center. Enable Shotbase notifications and clear any previous test notifications before running. On a Debug build with the non-instrumented capture host, add `-VerifyRegistration` to check that Windows registered each exact screenshot notification before opening Notification Center. Verify the installer Finish button separately.
 
 ## Snipping area
 

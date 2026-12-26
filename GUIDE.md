@@ -12,7 +12,7 @@ After you confirm **Add folder**, Settings shows the folder while Shotbase count
 
 [Install Shotbase from the Microsoft Store](https://apps.microsoft.com/detail/9NB48KCQLWFK) on Windows 11 24H2 or later (x64). Use the Store to check for updates. Features can arrive at different times on the Store and GitHub.
 
-The Store edition uses Windows OCR and keeps its own index, settings and collections. Adding the same screenshot folder to another edition does not transfer labels or favorites. Back up images in the Store Inbox before resetting or uninstalling the app. Windows may remove that folder with the app’s local data.
+The Store edition uses Windows OCR and keeps its own index, settings and collections. Adding the same screenshot folder to another edition does not transfer labels or favorites. Back up images in the legacy Store Inbox before resetting or uninstalling the app. Windows may remove that folder with the app’s local data.
 
 ### GitHub MSI and portable ZIP
 
@@ -26,8 +26,12 @@ The MSI installs under %LOCALAPPDATA%/Programs/Shotbase and creates desktop and 
 
 New profiles start with **Enable screenshot capture** checked in **Settings → Capture**. Each capture starts in **Rectangle** mode. Drag a region or open the arrow beside **Select** to choose **Rectangle** or **Fullscreen**. Fullscreen (**Ctrl+A**) selects the SDR monitor under the pointer. **Select** returns to the selection tool without clearing the current area. With Shotbase running, press **Ctrl+Shift+4** or choose **Take screenshot** in the tray menu. Choose **Ctrl+Shift+5** or tray only if another program uses the shortcut. Press **F2** to hide the toolbar, **Ctrl+Z** to undo or **Esc** to cancel. Use **Redact** for sensitive content. Blur and pixelation can leave details recognizable.
 
+- Choose **Compact** or **Extended** in **Settings → Capture → Toolbar layout** or switch from **More (…)** during selection. In Compact, choose **Edit (E)** to open the tools and **Back (S)** to return to selection. Extended keeps the tools visible.
+- Drag with **Redact (R)**, **Blur (B)**, **Pixelate (P)**, **Highlight (H)**, **Pen (D)**, **Arrow (A)** or **Box (O)**. Click with **Text (T)** and type in the text field. Enter finishes typing. Use **Select (S)** to point at an annotation, or choose its drawing tool. A temporary outline identifies the target. Drag with the move cursor to reposition it. Click to select without adding a new object. Drag either side handle of a text frame to wrap the text, a Box handle to resize the rectangle, or either endpoint of an Arrow to change its direction and length. The contextual controls include color, size and tool-specific options. Undo and redo use Ctrl+Z and Ctrl+Y. A capture holds up to 64 edit steps.
+- Choose **Background** to add solid or gradient padding, rounded corners and shadow. The frame increases the exported image dimensions. Check the final image before sharing. Keep solid redactions in place until you export.
+- **More (…)** contains **Save As (Ctrl+S)** and **Share (Alt+H)** in both layouts.
 - **Save (Enter or Ctrl+L)** writes a timestamped PNG with a unique suffix to Screenshots\Shotbase or the folder selected in Settings. A pending keyboard edit takes the first Enter. The editor starts with a dimmed screen and reveals the selected area as you drag. The toolbar hides during the drag and returns on release unless hidden with F2. Shading never appears in the saved PNG.
-- In builds after v0.3.0, the capture folder is monitored automatically, including existing images and subfolders. Change the destination before removing the old folder. Pausing delays indexing. Cloud folders may sync independently. Successful Save and Save As close the editor and show a temporary preview at the bottom right. Click the preview to open the saved screenshot in Shotbase, or × to dismiss. Images outside monitored folders open without importing the folder. The slide and fade follow the Windows animation setting.
+- In builds after v0.3.0, the capture folder is monitored automatically, including existing images and subfolders. Change the destination before removing the old folder. Pausing delays indexing. Cloud folders may sync independently. After Save or Save As, select the Windows notification to open that screenshot in Shotbase. Notification visibility follows your Windows settings. Images outside monitored folders open without importing the folder.
 - **Save As (Ctrl+S)** opens a file picker so you can change the suggested name or location. Choose an unwatched folder to keep it out of the gallery. **Copy (Ctrl+C)** puts the edited image on the clipboard, where Windows history may retain it. **Share** opens Windows sharing. If Esc leaves the Share panel open, close the panel before returning to the editor.
 - With optional application context enabled, the agent temporarily records window bounds and executable names before the overlay. The editor sends the final region to the local agent on Save. Attribution is an estimate. Overlapping windows or editing for more than 30 seconds can leave it unknown.
 
@@ -47,7 +51,7 @@ dotnet build desktop/Shotbase.slnx -p:Platform=x64
 & (Get-Item desktop/bin/x64/Debug/*/win-x64/Shotbase.exe).FullName
 ```
 
-Choose **Open inbox** to use the default folder at %LOCALAPPDATA%/Shotbase/Inbox or **Add folder** to monitor an existing screenshot directory. Confirm the folder to include PNG and JPEG files in all its subfolders. The agent rejects overlapping roots and skips reparse points. Changes appear without pressing F5.
+Choose **Open screenshot folder** to open the default capture folder in Screenshots\Shotbase. Choose **Add folder** to monitor another screenshot directory. Confirm the folder to include PNG and JPEG files in all its subfolders. The agent rejects overlapping roots and skips reparse points. Changes appear without pressing F5.
 
 Under **Settings → Screenshot folders**, expand a monitored folder to browse its subfolders. Shotbase reads each branch when opened. The numbers include indexed screenshots in descendant folders. A check means the entire branch is monitored. A dash means some subfolders are excluded. An empty box excludes the entire branch.
 
@@ -55,7 +59,7 @@ Use **Space** on a focused checkbox to change the rule. Review the number of aff
 
 Use the **…** menu on a root to open it in Explorer, rescan just that root, expand or collapse all branches, or remove it from the library. Removing a root clears its index and exclusions. While a drive is offline, its cached entries remain available and browsing is disabled. Shotbase automatically checks for reconnection. **Retry** checks immediately.
 
-The agent stores library.db and cache beside the inbox. Upgrading saves a schema-specific backup when migrating an older library to schema 8. Older versions cannot open schema 8. Keep a complete copy of your profile before upgrading. Backups can contain names, paths and recognized text even after exclusions or clearing. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch.
+The agent stores library.db and cache in the app’s local data folder. Upgrading saves a schema-specific backup when migrating an older library to schema 8. Older versions cannot open schema 8. Keep a complete copy of your profile before upgrading. Backups can contain names, paths and recognized text even after exclusions or clearing. To isolate a test library, set SHOTBASE_HOME to a separate absolute path before launch. Screenshot folder shortcuts then open that profile’s Inbox.
 
 ## Search and organize
 
@@ -142,7 +146,9 @@ Click a tile or press **Enter** to preview. Use **Left** and **Right** to naviga
 
 Open **Settings** at the bottom of the sidebar, from the tray, or with Alt+S. Back or Esc returns to the same gallery page, filters and scroll position.
 
-By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens the inbox. **Rescan Library** works with the gallery closed. A blue icon with a green check means **Active**. A muted gray icon with a pause badge means **Paused**.
+On a new profile, the first gallery launch offers to try capture or add a screenshot folder. Select **Settings → General → Show quick start** to open it again.
+
+By default, closing the gallery leaves the agent running. Turn off **Keep running in the background** in General to quit when you close the gallery. This setting is independent of startup. Double-click the Shotbase icon in the notification area (possibly under hidden icons) to reopen or restore the gallery. Right-click for scan status and commands. **Open Screenshot Folder** opens Screenshots\Shotbase. **Rescan Library** works with the gallery closed. A blue icon with a green check means **Active**. A muted gray icon with a pause badge means **Paused**.
 
 Click the monitoring indicator above **Settings** to pause or resume. The tray command **Pause Monitoring** stops watching until you resume, including across restarts. Resume reconciles changes made during the pause. Choose **Quit Shotbase** before rebuilding to release the executables. If the agent exits unexpectedly, select **Reconnect** or press **F5**.
 

@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M43")
+param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M43",[switch]$NoLanguage)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 
 function Toggle-OcrOption($label){
@@ -49,8 +49,22 @@ try{
     Invoke-Button 'OCR paused'
     Wait-Check 'Progress opens OCR settings' {Find-Control Button 'Resume OCR'}
     Click-Button 'Resume OCR'
+    Wait-Check 'Resume confirmed' {!(Invoke-Library ocr.status).ocrPaused}
+    if((Invoke-Library ocr.status).lowPower){
+        'INFO low power, prioritizing pending images after resume'
+        foreach($shot in (Invoke-Library shots.list).items){
+            if((Invoke-Library ocr.get @{shotId=$shot.id}).status -eq 'queued'){
+                $null=Invoke-Library ocr.enqueue @{shotId=$shot.id}
+            }
+        }
+    }
     Wait-Check 'OCR completed in Settings' {Test-GalleryText '2 of 2 processed'}
     Click-Button 'Back to gallery'
+    if($NoLanguage){
+        Wait-Check 'Unavailable language shows failed badge' {Test-GalleryText 'OCR · Recognition failed'}
+        if((Invoke-Library ocr.status).failed -ne 2){throw 'Missing failure counts'}
+        return
+    }
     Wait-Check 'Indexed badge visible' {Test-GalleryText 'OCR · Text indexed'}
     Wait-Check 'Empty badge visible' {Test-GalleryText 'OCR · No text found'}
     Click-Button Settings

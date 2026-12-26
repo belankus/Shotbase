@@ -1,4 +1,4 @@
-param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M44",[switch]$TestClipboard)
+param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M44",[switch]$TestClipboard,[switch]$NoLanguage)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
 function Read-PreviewText {
     $field=Find-Control Edit 'Recognized text'
@@ -30,6 +30,20 @@ try{
     Click-Button Save
     Wait-Check 'Manual extraction available' {Find-Control Button 'Extract text'}
     Click-Button 'Extract text'
+    $sampleId=((Invoke-Library shots.list).items | Where-Object name -eq 'Sample.png').id
+    if($NoLanguage){
+        Wait-Check 'Missing language reported in preview' {Test-PreviewMessage 'No supported Windows OCR language'}
+        Wait-Check 'Retry available' {Find-Control Button 'Retry OCR'}
+        if((Invoke-Library ocr.get @{shotId=$sampleId}).error -ne 'language_unavailable'){throw 'Wrong error'}
+        if(Find-Control Button 'Copy text'){throw 'Unexpected stale OCR output'}
+        return
+    }
+    Wait-Check 'Recognition result' {
+        $sample=Invoke-Library ocr.get @{shotId=$sampleId}
+        if($sample.status -eq 'failed'){throw "Windows OCR failed: $($sample.error)"}
+        $sample.status -eq 'indexed'
+    }
+    (Invoke-Library ocr.get @{shotId=$sampleId}) | ConvertTo-Json -Compress
     Wait-Check 'Multiline OCR preview' {(Read-PreviewText) -match 'Search screenshots[\r\n]+Project notes'}
     Wait-Check 'Windows engine displayed' {Test-PreviewMessage 'Windows OCR'}
     Wait-Check 'Copy text action available' {Find-Control Button 'Copy text'}

@@ -124,7 +124,7 @@ try{
  Wait-Check 'Gallery pause refreshed Shell icon' { [TrayTest]::Icon($tray,1) }
  Send-Tray 32769 1 517
  try {
-  Wait-Check 'Tray reports Paused' { [TrayTest]::Menu($agent.ProcessId) -like 'Paused||*Resume Monitoring*' }
+  Wait-Check 'Tray reports Paused' { [TrayTest]::Menu($agent.ProcessId) -like '*|Paused|Resume Monitoring|*' }
  } finally { Send-Tray 31 0 0 }
  Invoke-Tray 5
  Wait-Check 'Quit while paused' { $ui.HasExited -and !(Get-TestAgent) }

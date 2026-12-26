@@ -131,7 +131,8 @@ static void editorProbe(Editor& editor){
     for(RECT test:{RECT{0,0,1,1},RECT{1,1,s.width-1,s.height-1},RECT{0,0,s.width,s.height}}){
         d.selection=test;
         editor.layout();
-        for(auto button:editor.buttons){
+        for(int id:Editor::primary){
+            auto button=editor.buttons[id-1];
             RECT screen{};
             check_bool(GetWindowRect(button,&screen));
             MapWindowPoints(nullptr,editor.wnd,(POINT*)&screen,2);
@@ -139,8 +140,8 @@ static void editorProbe(Editor& editor){
         }
     }
     log<<"PASS selection extremes. Tooltips "<<SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)<<std::endl;
-    require(SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)==13);
-    log<<"PASS small, nearly full, full selection and 13 tooltip registrations"<<std::endl;
+    require(SendMessageW(editor.style.tips,TTM_GETTOOLCOUNT,0,0)==std::size(Editor::primary));
+    log<<"PASS small, nearly full, full selection and 23 tooltip registrations"<<std::endl;
     d.selection={};
     editor.layout();
 }

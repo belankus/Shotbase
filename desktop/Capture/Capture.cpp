@@ -122,9 +122,27 @@ static Snapshot take(HMONITOR monitor, RECT bounds) {
 #include "Editor.h"
 #ifdef CAPTURE_TEST
 #include "../../tests/Capture/Probe.h"
+#include "../../tests/Capture/EditorModel.h"
 #endif
 
+static void notifySavedScreenshot(const output::fs::path& path) {
+    wchar_t module[32768]{};
+    auto length=GetModuleFileNameW(nullptr,module,DWORD(std::size(module)));
+    if(!length || length>=std::size(module))return;
+    auto app=output::fs::path(module).parent_path()/L"Shotbase.exe";
+    auto command=L"\""+app.native()+L"\" --notify-screenshot \""+path.native()+L"\"";
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION child{};
+    if(CreateProcessW(app.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child)){
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }else OutputDebugStringW(L"Shotbase could not launch Windows screenshot notification.\n");
+}
+
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
+#ifdef CAPTURE_TEST
+    if(!wcscmp(args,L"--test-editor-model"))return checkEditorModel(instance);
+#endif
     auto start=GetTickCount64();
     constexpr wchar_t prefix[]=L"--capture Shotbase-";
     if (wcsncmp(args,prefix,_countof(prefix)-1)) return 1;
@@ -171,6 +189,20 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
 #endif
         MSG msg{};
         while (GetMessageW(&msg,nullptr,0,0)>0) {
+            if(msg.message==WM_LBUTTONDOWN)editor.keyboard=false;
+            if(msg.message==WM_KEYDOWN && msg.wParam==VK_TAB)editor.keyboard=true;
+            if(msg.hwnd==editor.input && msg.message==WM_KEYDOWN){
+                if(msg.wParam==VK_RETURN || msg.wParam==VK_ESCAPE){
+                    if(msg.wParam==VK_ESCAPE)SetWindowTextW(editor.input,editor.looks[Editor::TextTool].text.c_str());
+                    SetFocus(wnd);
+                    continue;
+                }
+                if(msg.wParam!=VK_TAB){TranslateMessage(&msg);DispatchMessageW(&msg);continue;}
+            }
+            if(msg.message==WM_SYSKEYDOWN && msg.wParam=='H' && (msg.lParam & (1L<<29))){
+                if(!(msg.lParam & (1L<<30)))editor.command(Editor::Share);
+                continue;
+            }
             // Holding Enter must not publish multiple PNGs or save after applying an edit.
             if(msg.message==WM_KEYDOWN && msg.wParam==VK_RETURN && (msg.lParam & (1L<<30))) continue;
             if(msg.message==WM_KEYDOWN && (msg.wParam==VK_ESCAPE || msg.wParam==VK_F2 || (msg.hwnd==wnd && msg.wParam!=VK_TAB) || GetKeyState(VK_CONTROL)<0)
@@ -179,12 +211,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
         }
         WTSUnRegisterSessionNotification(wnd);
         DestroyWindow(wnd);
-        editor.saved.dpi=dpi;
-        editor.saved.show(instance,mi.rcWork);
-        if(editor.saved.open){
-            try{output::requestCapture(editor.profile,editor.saved.path,{},true);}
-            catch(...){MessageBoxW(nullptr,L"Screenshot saved. Could not open it in Shotbase.",L"Shotbase",MB_ICONWARNING);}
-        }
+#ifdef CAPTURE_TEST
+        if(!testing())
+#endif
+            if(!editor.savedPath.empty())notifySavedScreenshot(editor.savedPath);
         return int(msg.wParam);
     } catch (...) {
 #ifdef CAPTURE_TEST

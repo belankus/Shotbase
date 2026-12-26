@@ -38,7 +38,7 @@ fn strings(db: &Connection, sql: &str) -> Result<Vec<PathBuf>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 impl Library {
-    pub fn open(home: &Path) -> Result<Self> {
+    pub fn open(home: &Path, profile_inbox: bool) -> Result<Self> {
         let cache = home.join("cache");
         fs::create_dir_all(&cache)?;
         ensure!(plain_dir(&cache), "Unsafe cache folder");
@@ -59,17 +59,22 @@ impl Library {
                     db.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
                 }
             }
-            fs::create_dir_all(home.join("Inbox"))?;
+            let inbox = home.join("Inbox");
+            let keep_inbox = version == 1 || profile_inbox || inbox.is_dir();
+            if keep_inbox {
+                fs::create_dir_all(&inbox)?;
+            }
             let tx = db.transaction()?;
             tx.execute_batch(include_str!("../migrate2.sql"))?;
-            tx.execute(
-                "UPDATE roots SET path=?1",
-                [home.join("Inbox").to_string_lossy()],
-            )?;
-            tx.execute(
-                "UPDATE shots SET path=?1||path",
-                [format!("{}\\", home.display())],
-            )?;
+            if keep_inbox {
+                tx.execute("UPDATE roots SET path=?1", [inbox.to_string_lossy()])?;
+                tx.execute(
+                    "UPDATE shots SET path=?1||path",
+                    [format!("{}\\", home.display())],
+                )?;
+            } else {
+                tx.execute("DELETE FROM roots WHERE path='Inbox'", [])?;
+            }
             tx.commit()?;
         }
         if version < 3 {

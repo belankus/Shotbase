@@ -25,12 +25,23 @@ public sealed partial class Gallery
         finally { Marshal.FreeCoTaskMem(ptr); }
     }
 
+    static string LayoutPath=>Path.Combine(Agent.Home,"capture-toolbar.txt");
+    void ChangeToolbarLayout(object sender,SelectionChangedEventArgs e)
+    {
+        if(!captureReady || ToolbarLayout.SelectedIndex<0)return;
+        try{
+            Directory.CreateDirectory(Agent.Home);
+            File.WriteAllText(LayoutPath,ToolbarLayout.SelectedIndex==1?"1":"0");
+        }catch(Exception ex){ReportError(ex.Message);}
+    }
+
     void InitializeCapture()
     {
         // Older builds wrote the shortcut and removed the marker on explicit opt-out.
         CaptureEnabled.IsChecked=File.Exists(CaptureMarker) ||
             (!File.Exists(ShortcutPath) && Environment.GetEnvironmentVariable("SHOTBASE_HOME")==null);
         try{
+            ToolbarLayout.SelectedIndex=File.Exists(LayoutPath) && File.ReadAllText(LayoutPath).Trim()=="1"?1:0;
             var key=File.Exists(ShortcutPath)?File.ReadAllText(ShortcutPath).Trim():"4";
             CaptureShortcut.SelectedIndex=key switch {"5"=>1,"off"=>2,_=>0};
             CapturePath.Text=File.Exists(CaptureDestination)?File.ReadAllText(CaptureDestination):DefaultCapturePath();

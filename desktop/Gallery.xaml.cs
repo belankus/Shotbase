@@ -73,14 +73,17 @@ public sealed partial class Gallery : Window
 
     internal void Rescan() => _ = Load("library.snapshot");
 
-    async void Inbox(object sender, RoutedEventArgs e)
+    async void OpenScreenshotFolder(object sender, RoutedEventArgs e)
     {
         try
         {
-            Directory.CreateDirectory(Agent.Inbox);
-            await Windows.System.Launcher.LaunchFolderAsync(await StorageFolder.GetFolderFromPathAsync(Agent.Inbox));
+            var path=Environment.GetEnvironmentVariable("SHOTBASE_HOME")==null
+                ? DefaultCapturePath() : Path.Combine(Agent.Home,"Inbox");
+            Directory.CreateDirectory(path);
+            if(!await Windows.System.Launcher.LaunchFolderAsync(await StorageFolder.GetFolderFromPathAsync(path)))
+                ReportError("Could not open the screenshot folder.");
         }
-        catch { Status.Text="Could not open inbox."; }
+        catch(Exception ex) { ReportError("Could not open the screenshot folder. "+ex.Message); }
     }
 
     void ReloadState(string label)

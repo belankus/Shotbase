@@ -14,6 +14,8 @@ public partial class App : Application
     public App() => InitializeComponent();
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if(HandleCaptureNotification(Environment.GetCommandLineArgs()))return;
+        Gallery.PrepareQuickStart();
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray")>=0 ||
             (Startup.UseTask && Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs()?.Kind
                 == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask))
@@ -49,8 +51,10 @@ public partial class App : Application
         }) {IsBackground=true, Name="Shotbase tray events"};
         listener.Start();
         var argv=Environment.GetCommandLineArgs();
-        Handle(Array.IndexOf(argv,"saved")>=0?5:Array.IndexOf(argv,"quick")>=0?4:
-            Array.IndexOf(argv,"settings")>=0?1:0);
+        int command=Array.IndexOf(argv,"saved")>=0?5:Array.IndexOf(argv,"quick")>=0?4:
+            Array.IndexOf(argv,"settings")>=0?1:0;
+        if(command==0)window.QueueQuickStart();
+        Handle(command);
     }
 
     static EventWaitHandle Signal(string name) =>

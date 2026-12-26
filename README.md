@@ -7,15 +7,20 @@ Organize screenshots locally on **Windows 11 x64**. Shotbase watches your folder
 ## Get started
 
 - **[Install Shotbase from the Microsoft Store](https://apps.microsoft.com/detail/9NB48KCQLWFK)** for Windows 11 24H2 or later (x64).
-- **[Download from GitHub](https://github.com/belankus/Shotbase/releases)** for the per-user MSI or portable ZIP. The v0.3.6 GitHub packages are unsigned. Compare the download’s SHA-256 with SHA256SUMS.txt using PowerShell’s Get-FileHash before running the MSI or extracting the entire ZIP.
+- **[Download from GitHub](https://github.com/belankus/Shotbase/releases)** for the per-user MSI or portable ZIP. Choose [v0.3.6 stable](https://github.com/belankus/Shotbase/releases/tag/v0.3.6) or [v0.4.0 Release Candidate](https://github.com/belankus/Shotbase/releases/tag/v0.4.0). Both GitHub builds are unsigned. Compare the download’s SHA-256 with SHA256SUMS.txt using PowerShell’s Get-FileHash before running the MSI or extracting the entire ZIP.
 
 Open Shotbase and press **Alt+S** to review the folders it watches. Store and GitHub releases may have different features.
 
-## Take a screenshot in v0.3.6
+## Capture and edit in v0.4.0 RC
 
-The save folder is monitored automatically, including existing images. Change it under **Settings → Capture** before removing it from monitored folders. New profiles start with source app estimates enabled. You can turn them off under **Settings → Application context**.
+On first launch, follow Quick start or return to **Settings → Show quick start** at any time.
 
-Screenshot capture is on by default for new profiles. Press **Ctrl+Shift+4** and drag a rectangle, or use the arrow beside **Select** to choose **Fullscreen** on the current SDR monitor. Review the selection and use **Redact** to cover sensitive details. Press **Enter** to save a uniquely named PNG in **Screenshots\Shotbase**. Click the notification to open it in the gallery. **Ctrl+S** opens Save As. See the [capture guide](GUIDE.md#screenshot-capture) for shortcuts and privacy details.
+1. Press **Ctrl+Shift+4** or choose **Take screenshot** in the tray. Drag a rectangle, adjust the handles, or use **Select → Fullscreen** for the current SDR monitor.
+2. In **Compact**, choose **Edit**. For always-visible tools, switch to **Extended** under **Settings → Capture → Toolbar layout**. Use **Redact** for sensitive information. Blur and Pixelate can leave details recognizable.
+3. Add text, highlights, pen strokes, boxes and arrows. Hover to identify an object, then drag to move it. Resize boxes, adjust arrow endpoints and drag the sides of a text frame to wrap lines. Customize colors and sizes, or add a solid or gradient background with padding, rounded corners and a shadow. Use **Ctrl+Z** and **Ctrl+Y** before export.
+4. Press **Enter** to save a PNG, **Ctrl+C** to copy, or open **More (…)** for **Save As** and **Share**. Choose **Open in Shotbase** in the Windows notification to preview the saved image. Saving outside watched folders does not add the folder to your library.
+
+The default save folder, **Screenshots\\Shotbase**, is monitored automatically, including existing images. Change the destination before removing the old folder. New profiles enable capture and source app estimates by default. You can disable both in Settings. See the [capture guide](GUIDE.md#screenshot-capture) for shortcuts and privacy details.
 
 ## Find and organize screenshots
 
@@ -24,7 +29,7 @@ Screenshot capture is on by default for new profiles. Press **Ctrl+Shift+4** and
 - Mark favorites and group related screenshots into collections.
 - Press **F5** to rescan your folders. Double-click the tray icon to reopen the gallery.
 
-The Store edition has its own library and uses Windows OCR. The MSI and portable editions share a library and support optional Enhanced OCR. Back up any images in the Store Inbox before resetting or uninstalling the app.
+The Store edition has its own library and uses Windows OCR. The MSI and portable editions share a library and support optional Enhanced OCR. Back up any images in the legacy Store Inbox before resetting or uninstalling the app.
 
 [Full guide](GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 

@@ -4,6 +4,7 @@ try {
     Copy-Item "$PSScriptRoot\fixtures\Alpine.png" "$inbox\Example.png"
     Start-Gallery '1 screenshot'
     Find-Tray
+    $null=Invoke-Library context.configure @{enabled=$false;excludedApps=''}
     Click-Button Settings
     Wait-Check 'Scan completed' {(Find-Control Button 'Refresh app icons').Current.IsEnabled}
     $status=Get-Elements | Where-Object {$_.Current.AutomationId -eq 'CatalogStatus'} | Select-Object -First 1
@@ -21,7 +22,7 @@ try {
     Set-Text 'Application name' 'My browser'
     Click-Button Save
     Wait-Check 'Manual label' {Find-Control Text 'My browser · Manual'}
-    $iconHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('MSEDGE')))
+    $iconHash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('MSEDGE'))).Replace('-','')
     $png="$env:SHOTBASE_HOME\icons\32\$iconHash.png"
     Wait-Check 'Cache on disk' {Test-Path $png}
     Wait-Check 'Inspector icon' {Find-Control Image 'App icon: My browser'}
@@ -50,7 +51,7 @@ try {
     Set-Text 'Application name' $packaged.id
     Click-Button "Choose $($packaged.name)"
     Click-Button Save
-    $appHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($packaged.id.ToUpperInvariant())))
+    $appHash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($packaged.id.ToUpperInvariant()))).Replace('-','')
     Wait-Check 'Packaged app icon' {Test-Path "$env:SHOTBASE_HOME\icons\32\$appHash.png"}
     $image=[Drawing.Image]::FromFile("$env:SHOTBASE_HOME\icons\32\$appHash.png")
     try{if($image.Width -ne 32 -or $image.Height -ne 32){throw 'Incorrect PNG size'}}finally{$image.Dispose()}

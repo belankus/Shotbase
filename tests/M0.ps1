@@ -1,5 +1,5 @@
 # Run from PowerShell 7 after building Debug x64.
-param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$HelpersOnly)
+param([string]$BuildFolder="$PSScriptRoot\..\desktop\bin\x64\Debug\*\win-x64",[switch]$HelpersOnly,[switch]$FreshQuickStart)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName System.Drawing
@@ -17,9 +17,10 @@ public static class TestWindow {
  }
  public static void Key(IntPtr hwnd, int key) {
     var info=new Info{size=Marshal.SizeOf<Info>()};
-    uint tid=GetWindowThreadProcessId(hwnd,out var pid);
+    uint pid,focusPid;
+    uint tid=GetWindowThreadProcessId(hwnd,out pid);
     if(!GetGUIThreadInfo(tid, ref info) || info.focus==IntPtr.Zero ||
-       GetWindowThreadProcessId(info.focus,out var focusPid)!=tid || focusPid!=pid)
+       GetWindowThreadProcessId(info.focus,out focusPid)!=tid || focusPid!=pid)
        throw new Exception("Test window does not have focus");
     PostMessage(info.focus,256,key,1);
     PostMessage(info.focus,257,key,unchecked((int)0xc0000001));
@@ -29,7 +30,10 @@ public static class TestWindow {
 $exe=(Get-Item "$BuildFolder\Shotbase.exe").FullName
 $env:SHOTBASE_HOME=Join-Path "$PSScriptRoot\.runs" ([guid]::NewGuid().ToString())
 $inbox=New-Item -ItemType Directory "$env:SHOTBASE_HOME\Inbox" -Force
-$hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($env:SHOTBASE_HOME))).Substring(0,16)
+if(!$FreshQuickStart){New-Item -ItemType File "$env:SHOTBASE_HOME\quick-start.seen" | Out-Null}
+$sha=[Security.Cryptography.SHA256]::Create()
+try{$hash=[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($env:SHOTBASE_HOME))).Replace('-','').Substring(0,16)}
+finally{$sha.Dispose()}
 function Get-TestAgent {
  Get-CimInstance Win32_Process -Filter "Name='shotbase-agent.exe'" | Where-Object { $_.CommandLine -like "*$hash*" }
 }
@@ -50,7 +54,14 @@ function Get-Elements {
  if($ui.HasExited){throw "UI exited $($ui.ExitCode)"}
  if($ui.MainWindowHandle -eq [IntPtr]::Zero){return}
  $root=[Windows.Automation.AutomationElement]::FromHandle($ui.MainWindowHandle)
- $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+ for($attempt=0;$attempt -lt 3;$attempt++){
+  try{return $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)}
+  catch{
+   if($attempt -eq 2 -or $ui.HasExited){throw}
+   Start-Sleep -Milliseconds 200
+   $root=[Windows.Automation.AutomationElement]::FromHandle($ui.MainWindowHandle)
+  }
+ }
 }
 function Assert-Gallery($expected){
  for($i=0;$i -lt 40;$i++){

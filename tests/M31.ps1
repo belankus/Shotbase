@@ -24,7 +24,7 @@ function Check-Settings {
         $names -contains 'Appearance' -and $names -contains 'General' -and
         $names -contains 'Screenshot folders' -and $names -contains 'Application context' -and
         $names -contains 'Privacy' -and $names -contains 'About' -and
-        $names -like 'MIT License*Bellawan Kusuma' -and $names -like 'Shotbase 0.3.6*' -and
+        $names -like 'MIT License*Bellawan Kusuma' -and $names -like 'Shotbase 0.4.0*' -and
         $names -contains 'Back to gallery' -and $names -notcontains 'Search filenames'
     }
 }
@@ -48,8 +48,11 @@ try{
         throw 'Unsupported OCR card visible'
     }
     if((Find-Control Button Settings).Current.ItemStatus -ne 'Current page'){throw 'Missing active state'}
-    Click-Button 'Application context · Off'
+    Click-Button 'Application context · On'
     Wait-Check 'Application settings dialog' {Find-Control Button Save}
+    $estimate=(Find-Control CheckBox 'Estimate source apps').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if($estimate.Current.ToggleState -ne 'On'){throw 'Expected estimation on initially'}
+    $estimate.Toggle()
     Set-Text 'Excluded apps (comma-separated)' 'TestBlocked.exe'
     Click-Button Save
     Wait-Check 'Exclusion saved with detection off' {
@@ -110,6 +113,8 @@ try{
     Close-Gallery
     Wait-Check 'Opt-out quits the tray' {!(Get-TestAgent)}
     foreach($scale in 125,200){
+        if($env:SHOTBASE_RELEASE_REGRESSION){ "SKIP debug-only simulated scale $scale"; continue }
+        if($env:USERNAME -eq 'WDAGUtilityAccount'){$env:SHOTBASE_VISUAL='1'}
         $env:SHOTBASE_TEST_SCALE="$scale"
         $env:SHOTBASE_TEST_THEME=if($scale -eq 125){'Light'}else{'Dark'}
         $script:ui=Start-Process $exe -PassThru

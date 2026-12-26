@@ -206,7 +206,7 @@ try{
         $saved=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
         if(!(Test-Path $login) -or $saved.TargetPath -ne "$root\Shotbase.exe" -or $saved.Arguments -ne '--tray'){throw 'Lost startup link'}
         if((Get-Content "$data\theme.txt") -ne 'Dark'){throw 'Lost preference'}
-        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.3.6*'}
+        $expected=if($OcrValidation){'0.2.0-validation.2*'}else{'0.4.0*'}
         if((Get-Item "$root\Shotbase.dll").VersionInfo.ProductVersion -notlike $expected){throw 'Wrong gallery version'}
         'PASS prior agent closed, startup and preferences retained, gallery updated'
         Invoke-Msi /i $Baseline downgrade
@@ -256,11 +256,13 @@ if($FullLifecycle){
         Wait-Condition 'Fresh MSI launched gallery' {Get-InstalledProcess Shotbase}
         Wait-Condition 'Fresh MSI started agent' {Get-InstalledProcess shotbase-agent}
         if((Test-Path $login) -or !(Test-Path $menu) -or !(Test-Path $desktopLink)){throw 'Unexpected shortcuts'}
-        Wait-Condition 'Fresh library and Inbox ready' {
-            (Test-Path "$data\library.db") -and (Test-Path "$data\Inbox" -PathType Container)
+        $captureFolder=Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Screenshots\Shotbase'
+        Wait-Condition 'Fresh library and screenshot folder ready' {
+            (Test-Path "$data\library.db") -and (Test-Path $captureFolder -PathType Container)
         }
-        $inbox=Get-Item "$data\Inbox"
-        Copy-Item $Image "$inbox\original.png"
+        if(Test-Path "$data\Inbox"){throw 'Fresh profile created a legacy Inbox'}
+        $original=Join-Path $captureFolder 'original.png'
+        Copy-Item $Image $original
         Wait-Condition 'Fresh agent created thumbnail' {Test-Path "$data\cache\1.png"}
         'Dark'|Set-Content "$data\theme.txt"
         '310'|Set-Content "$data\thumbnail-size.txt"
@@ -284,6 +286,7 @@ if($FullLifecycle){
             if(Test-Path "$data\$file"){throw "Opt-in cleanup left $file"}
         }
         if(!(Test-Path "$data\icons\32\keep.txt") -or !(Test-Path "$data\cache\keep.txt") -or (Get-FileHash "$data\keep.png").Hash -ne $before){throw 'Unrelated data changed'}
+        if((Get-FileHash -LiteralPath $original).Hash -ne $before){throw 'Original in the screenshot folder changed'}
         if($OcrValidation){
             foreach($name in 'library.v6.backup.db','library.v7.backup.db','ocr-badges','ocr-intro-seen'){
                 if(Test-Path "$data\$name"){throw "Cleanup left $name"}

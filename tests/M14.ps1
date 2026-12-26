@@ -98,6 +98,8 @@ try {
     'PASS restart and SHA-256'
     Close-Gallery
     foreach($scale in 125,200){
+        if($env:SHOTBASE_RELEASE_REGRESSION){ "SKIP debug-only simulated scale $scale"; continue }
+        if($env:USERNAME -eq 'WDAGUtilityAccount'){$env:SHOTBASE_VISUAL='1'}
         $env:SHOTBASE_TEST_SCALE="$scale"
         $env:SHOTBASE_TEST_THEME=if($scale -eq 125){'Light'}else{'Dark'}
         Start-Gallery '3 screenshots'
@@ -108,6 +110,7 @@ try {
         Check-Status '3 screenshots'
         Close-Gallery
     }
+    if($env:USERNAME -eq 'WDAGUtilityAccount'){$env:SHOTBASE_VISUAL=''}
     $env:SHOTBASE_TEST_SCALE=''
     $env:SHOTBASE_TEST_THEME=''
     Stop-TestAgent

@@ -10,6 +10,10 @@ on:
         description: Stable or preview version without v (must match packaging/notes-VERSION.md)
         required: true
         type: string
+      candidate:
+        description: Publish a numeric version as a release candidate
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -28,6 +32,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ inputs.run_id }}
       VERSION: ${{ inputs.version }}
+      CANDIDATE: ${{ inputs.candidate }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -80,9 +85,15 @@ jobs:
           base="Shotbase-$VERSION-x64"
           cd package
           options=(--latest)
-          if [[ "$VERSION" == *-preview.* ]]; then options=(--prerelease); fi
+          title="Shotbase ${tag/-preview./ Preview }"
+          if [[ "$VERSION" == *-preview.* ]]; then
+            options=(--prerelease)
+          elif [[ "$CANDIDATE" == true ]]; then
+            options=(--prerelease)
+            title="Shotbase $tag Release Candidate"
+          fi
           gh release create "$tag" --draft --target "$BUILD_SHA" \
-            --title "Shotbase ${tag/-preview./ Preview }" --notes-file ../notes.md \
+            --title "$title" --notes-file ../notes.md \
             "$base.msi" "$base.zip" SHA256SUMS.txt
           assets=$(gh release view "$tag" --json assets,isDraft,isPrerelease,targetCommitish |
             jq -ec --arg sha "$BUILD_SHA" 'select(.isDraft and .targetCommitish==$sha and (.assets|length)==3) | .assets')

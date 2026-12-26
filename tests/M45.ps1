@@ -1,6 +1,8 @@
-param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M45")
+param([string]$BuildFolder="$PSScriptRoot\..\artifacts\M45",[switch]$Enhanced)
 . "$PSScriptRoot\M14.ps1" -BuildFolder $BuildFolder -OrganizerHelpersOnly
+$priorPython=$env:SHOTBASE_ENHANCED_PYTHON
 try{
+    if($Enhanced){$env:SHOTBASE_ENHANCED_PYTHON=(Resolve-Path "$PSScriptRoot\..\artifacts\ocr-env\Scripts\python.exe").Path}
     $image=[Drawing.Bitmap]::new(1280,720)
     $g=[Drawing.Graphics]::FromImage($image)
     $font=[Drawing.Font]::new('Segoe UI',32)
@@ -21,9 +23,17 @@ try{
     (Find-Control RadioButton 'New screenshots only').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Click-Button Save
     Wait-Check 'Manual extraction available' {Find-Control Button 'Extract text'}
-    Click-Button 'Extract text'
+    if($Enhanced){
+        Wait-Check 'Enhanced available' {Find-Control Button 'Enhanced OCR'}
+        Click-Button 'Enhanced OCR'
+    }else{Click-Button 'Extract text'}
     $id=((Invoke-Library shots.list).items|Where-Object name -eq 'Sample.png').id
-    Wait-Check 'Indexed' {(Invoke-Library ocr.get @{shotId=$id}).status -eq 'indexed'}
+    Wait-Check 'Indexed' {
+        $row=Invoke-Library ocr.get @{shotId=$id}
+        if($row.status -eq 'failed'){throw $row.error}
+        if($Enhanced -and $row.status -ne 'indexed'){Start-Sleep -Seconds 1}
+        $row.status -eq 'indexed'
+    }
     Click-Button Back
     Set-Text 'Search filenames' 'scree'
     Check-Only 'Sample.png'
@@ -48,4 +58,4 @@ try{
     Wait-Check 'Correct preview' {Find-Control Edit 'Recognized text'}
     if((Get-Hashes) -ne $before){throw 'Images changed'}
     'PASS originals unchanged'
-}finally{try{Close-Gallery}finally{Stop-TestAgent}}
+}finally{$env:SHOTBASE_ENHANCED_PYTHON=$priorPython;try{Close-Gallery}finally{Stop-TestAgent}}

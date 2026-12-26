@@ -12,13 +12,16 @@ public static class TrayTest {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string name);
  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr menu,int index,System.Text.StringBuilder text,int size,int flags);
+ [DllImport("user32.dll")] static extern int GetMenuDefaultItem(IntPtr menu,uint byPosition,uint flags);
+ [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
  public static string Menu(int agentPid){
     IntPtr h=IntPtr.Zero;
     while ((h=FindWindowEx(IntPtr.Zero,h,"#32768",null))!=IntPtr.Zero){
-        GetWindowThreadProcessId(h,out var pid);
+        int pid; GetWindowThreadProcessId(h,out pid);
         if(pid!=agentPid) continue;
         var menu=SendMessage(h,0x1e1,0,0);
-        var items=new string[9];
+        if(GetMenuDefaultItem(menu,1,0)!=0) return "";
+        var items=new string[GetMenuItemCount(menu)];
         for(int i=0;i<items.Length;i++){
             var text=new System.Text.StringBuilder(128);
             GetMenuString(menu,i,text,128,0x400);
@@ -72,7 +75,7 @@ try {
  Send-Tray 32769 1 517 # WM_RBUTTONUP
  try {
   Wait-Check 'Context menu and monitoring status' {
-   [TrayTest]::Menu($agent.ProcessId) -eq 'Active||Open Shotbase|Open Screenshot Folder|Pause Monitoring|Rescan Library||Settings|Quit Shotbase'
+   [TrayTest]::Menu($agent.ProcessId).Replace('|Quick Search|','|') -eq 'Open Shotbase|Open Screenshot Folder||Active|Pause Monitoring|Rescan Library||Settings|Quit Shotbase'
   }
  } finally { Send-Tray 31 0 0 } # WM_CANCELMODE
  $other=Start-Process $exe -PassThru

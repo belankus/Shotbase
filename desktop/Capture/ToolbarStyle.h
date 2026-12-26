@@ -58,7 +58,8 @@ struct ToolbarStyle {
         surface=CreateSolidBrush(panel);
     }
 
-    void setup(HWND owner,const std::array<HWND,13>& buttons,UINT dpi){
+    template<size_t N>
+    void setup(HWND owner,const std::array<HWND,N>& buttons,UINT dpi){
         INITCOMMONCONTROLSEX common{sizeof(common),ICC_WIN95_CLASSES};
         check_bool(InitCommonControlsEx(&common));
         refresh();
@@ -70,8 +71,10 @@ struct ToolbarStyle {
         static const wchar_t* hints[]={L"Select or move region (S)",
             L"Draw a solid mask (R)  •  Apply keyboard mask (Enter)",L"Undo (Ctrl+Z)",L"Redo (Ctrl+Y)",
             L"Save As (Ctrl+S)",L"Share the final PNG (Alt+H)",L"Cancel capture (Esc)",
-            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save (Enter or Ctrl+L)",L"Snipping area: Rectangle or Fullscreen (Ctrl+A)"};
+            L"Blur (B)",L"Pixelate (P)",L"Outline rectangle (O)",L"Copy to clipboard (Ctrl+C)",L"Save (Enter or Ctrl+L)",
+            L"Snipping area: Rectangle or Fullscreen (Ctrl+A)",L"More capture commands",L"Edit (E)",L"Text (T)",L"Highlight (H)",L"Pen (D)",L"Arrow (A)",L"Background",L"Color",L"Size",L"Properties",L"Delete annotation",L"Back to selection (S)"};
         for(int i=0;i<int(buttons.size());++i){
+            if(!buttons[i])continue;
             TOOLINFOW tool{TTTOOLINFOW_V2_SIZE};
             tool.hwnd=owner;
             tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;
@@ -96,20 +99,21 @@ struct ToolbarStyle {
                    channel(GetBValue(a),GetBValue(b)));
     }
     void background(HDC dc,RECT bar,UINT dpi){
-        int radius=MulDiv(9,dpi,96);
+        int radius=MulDiv(8,dpi,96);
         if(!contrast){
             RECT shadow=bar;
             OffsetRect(&shadow,0,MulDiv(2,dpi,96));
-            COLORREF shade=blend(panel,RGB(0,0,0),36);
+            COLORREF shade=blend(panel,RGB(0,0,0),16);
             rounded(dc,shadow,radius,shade,shade);
         }
-        rounded(dc,bar,radius,panel,line);
+        rounded(dc,bar,radius,panel,contrast?line:panel);
     }
-    void button(const DRAWITEMSTRUCT& d,HFONT font,UINT dpi,bool selected){
+    COLORREF swatch{};
+    int amount{};
+    std::wstring option;
+    void button(const DRAWITEMSTRUCT& d,HFONT font,UINT dpi,bool keyboard,bool selected){
         const wchar_t* icons[]={L"\uE8B3",L"\uE91B",L"\uE7A7",L"\uE7A6",L"\uE792",L"\uE72D",L"\uE711",
-            L"\uE7A3",L"\uE80A",L"\uE739",L"\uE8C8",L"\uE8B7"};
-        const wchar_t* labels[]={L"Select",L"Redact",L"Undo",L"Redo",L"Save As",L"Share",L"Cancel",
-            L"Blur",L"Pixelate",L"Box",L"Copy",L"Save"};
+            L"\uE7A3",L"\uE80A",L"\uE739",L"\uE8C8",L"\uE74E",L"",L"\uE712",L"\uE70F",L"\uE8D2",L"\uE7E6",L"\uED63",L"\uE8A7",L"\uEB9F",L"",L"",L"",L"\uE74D",L"\uE72B"};
         const int index=int(d.CtlID)-1;
         auto px=[dpi](int v){return MulDiv(v,dpi,96);};
         auto dc=d.hDC;
@@ -119,20 +123,65 @@ struct ToolbarStyle {
         bool disabled=(d.itemState&ODS_DISABLED)!=0;
         bool pressed=(d.itemState&ODS_SELECTED)!=0;
         bool over=hot==index && !disabled;
-        bool focused=(d.itemState&ODS_FOCUS)!=0;
-        int amount=motion?int(std::min<ULONGLONG>(100,GetTickCount64()-entered)):100;
-        COLORREF fill=selected?tint:panel;
-        if(over) fill=blend(fill,selected&&!contrast?blend(tint,accent,12):hover,amount);
-        if(pressed) fill=contrast?accent:blend(fill,accent,22);
-        COLORREF fg=disabled?muted:selected||(contrast&&(pressed||over))?active:ink;
+        bool focused=keyboard && (d.itemState&ODS_FOCUS);
+        COLORREF fill=selected?accent:panel;
+        if(over && !selected)fill=hover;
+        if(pressed && !contrast)fill=blend(fill,ink,10);
+        COLORREF fg=disabled?muted:selected?(contrast?active:GetRValue(accent)<100?RGB(255,255,255):RGB(18,26,38)):
+            (contrast&&over)?active:ink;
         InflateRect(&r,-1,-1);
-        rounded(dc,r,px(6),fill,focused?(contrast?ink:accent):fill);
-        if(focused){RECT inner=r;InflateRect(&inner,-2,-2);rounded(dc,inner,px(5),fill,contrast?fg:accent);}
-        if(pressed) OffsetRect(&r,0,1);
+        rounded(dc,r,px(4),fill,focused?ink:fill);
         SetBkMode(dc,TRANSPARENT);
         SetTextColor(dc,fg);
         SelectObject(dc,symbols);
-        if(index==12){
+        if(index==0 || index==7 || (index>=15 && index<=18)){
+            Gdiplus::Graphics g(dc);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            g.TranslateTransform(float(r.left+r.right)/2,float(r.top+r.bottom)/2);
+            g.ScaleTransform(float(dpi)/96,float(dpi)/96);
+            Gdiplus::Pen pen(::ink(fg),1.45f);
+            pen.SetLineJoin(Gdiplus::LineJoinRound);
+            pen.SetLineCap(Gdiplus::LineCapRound,Gdiplus::LineCapRound,Gdiplus::DashCapRound);
+            using P=Gdiplus::Point;
+            auto path=[&](std::initializer_list<P> points){g.DrawLines(&pen,points.begin(),int(points.size()));};
+            if(index==0)path({{-6,-8},{7,2},{0,3},{-3,8},{-6,-8}});
+            if(index==7){
+                Gdiplus::GraphicsPath drop;
+                drop.AddBezier(0,-8,-1,-6,-6,-1,-6,2);
+                drop.AddBezier(-6,2,-6,10,6,10,6,2);
+                drop.AddBezier(6,2,6,-1,1,-6,0,-8);
+                g.DrawPath(&pen,&drop);
+                g.DrawArc(&pen,-3,-1,6,6,95,85);
+            }
+            if(index==15){
+                path({{-6,-4},{-6,-7},{6,-7},{6,-4}});
+                path({{0,-7},{0,7}});path({{-3,7},{3,7}});
+            }
+            if(index==16){
+                path({{-6,3},{4,-7},{8,-3},{-2,7},{-6,3}});
+                path({{-4,5},{-7,8},{-2,8}});path({{2,7},{8,7}});
+            }
+            if(index==17){
+                path({{-7,7},{-6,3},{4,-7},{7,-4},{-3,6},{-7,7}});
+                path({{1,7},{7,7}});
+            }
+            if(index==18){
+                path({{-7,7},{6,-6}});path({{-2,-6},{6,-6},{6,2}});
+            }
+        }else if(index==20){
+            int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,n=px(9);
+            rounded(dc,{x-n,y-n,x+n,y+n},n,swatch,ink);
+        }else if(index==21 || index==22){
+            SelectObject(dc,font);
+            auto value=index==21?std::to_wstring(amount)+L" px":option;
+            RECT text=r;
+            text.right-=px(18);
+            DrawTextW(dc,value.c_str(),-1,&text,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            int x=r.right-px(15),y=(r.top+r.bottom)/2;
+            POINT arrow[]={{x-px(3),y-px(1)},{x,y+px(2)},{x+px(3),y-px(1)}};
+            SelectObject(dc,GetStockObject(DC_PEN));SetDCPenColor(dc,fg);
+            Polyline(dc,arrow,3);
+        }else if(index==12){
             int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
             auto pen=CreatePen(PS_SOLID,px(2),fg);
             auto old=SelectObject(dc,pen);
@@ -143,24 +192,12 @@ struct ToolbarStyle {
             RestoreDC(dc,saved);
             return;
         }
-        RECT glyph=r;
-        glyph.bottom=r.top+px(29);
-        if(index==1){
-            int x=(glyph.left+glyph.right)/2,y=(glyph.top+glyph.bottom)/2;
+        else if(index==1){
+            int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
             rounded(dc,{x-px(8),y-px(7),x+px(6),y-px(6)},0,fg,fg);
             rounded(dc,{x-px(9),y-px(3),x+px(9),y+px(4)},px(1),fg,fg);
             rounded(dc,{x-px(8),y+px(7),x+px(3),y+px(8)},0,fg,fg);
-        }else DrawTextW(dc,icons[index],-1,&glyph,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
-        SelectObject(dc,font);
-        RECT label=r;
-        label.top=glyph.bottom-px(2);
-        label.bottom-=px(4);
-        DrawTextW(dc,labels[index],-1,&label,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
-        if(selected){
-            int mid=(r.left+r.right)/2;
-            RECT mark{mid-px(10),r.bottom-px(4),mid+px(10),r.bottom-px(2)};
-            rounded(dc,mark,px(1),fg,fg);
-        }
+        }else DrawTextW(dc,icons[index],-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
         RestoreDC(dc,saved);
     }
 };

@@ -60,20 +60,8 @@ fn capture() {
     if CAPTURE_LABEL.with_borrow(|label| label.is_none()) {
         return;
     }
-    let previous = HOST.load(Ordering::Acquire);
-    if previous != 0 {
-        // Dismiss only our own saved preview before the next frame is acquired.
-        unsafe {
-            let toast = FindWindowW(w!("Shotbase.Saved"), null_mut());
-            let mut pid = 0;
-            if toast.is_null() || GetWindowThreadProcessId(toast, &mut pid) == 0 || pid != previous
-            {
-                return;
-            }
-            if SendMessageTimeoutW(toast, WM_CLOSE, 0, 0, SMTO_ABORTIFHUNG, 300, null_mut()) == 0 {
-                return;
-            }
-        }
+    if HOST.load(Ordering::Acquire) != 0 {
+        return;
     }
     let evidence = crate::context::before_overlay();
     let result = env::current_exe().and_then(|path| {
@@ -197,16 +185,24 @@ fn dispatch(hwnd: HWND, id: usize) {
         #[cfg(feature = "ocr")]
         QUICK => launch("quick"),
         SETTINGS => launch("settings"),
-        FOLDER => unsafe {
-            let path = wide(&env::current_dir().unwrap().join("Inbox").to_string_lossy());
-            ShellExecuteW(
-                hwnd,
-                w!("open"),
-                path.as_ptr(),
-                null_mut(),
-                null_mut(),
-                SW_SHOWNORMAL,
-            );
+        FOLDER => match env::current_dir()
+            .map_err(anyhow::Error::from)
+            .and_then(|home| {
+                let path = monitor::screenshot_folder(&home)?;
+                std::fs::create_dir_all(&path)?;
+                Ok(path)
+            }) {
+            Ok(path) => unsafe {
+                ShellExecuteW(
+                    hwnd,
+                    w!("open"),
+                    wide(&path.to_string_lossy()).as_ptr(),
+                    null_mut(),
+                    null_mut(),
+                    SW_SHOWNORMAL,
+                );
+            },
+            Err(e) => eprintln!("Could not open the screenshot folder: {e}"),
         },
         RESCAN => monitor::rescan(),
         PAUSE => monitor::pause(!monitor::paused()),
@@ -233,9 +229,7 @@ fn menu(hwnd: HWND) {
         if m.is_null() {
             return;
         }
-        AppendMenuW(m, MF_DISABLED | MF_GRAYED, 0, wide(status).as_ptr());
         for (id, label) in [
-            (0, ""),
             (OPEN, "Open Shotbase"),
             (
                 CAPTURE,
@@ -244,6 +238,8 @@ fn menu(hwnd: HWND) {
             #[cfg(feature = "ocr")]
             (QUICK, "Quick Search"),
             (FOLDER, "Open Screenshot Folder"),
+            (0, ""),
+            (usize::MAX, status),
             (PAUSE, action),
             (RESCAN, "Rescan Library"),
             (0, ""),
@@ -257,7 +253,7 @@ fn menu(hwnd: HWND) {
                 m,
                 if id == 0 {
                     MF_SEPARATOR
-                } else if id == RESCAN && monitor::paused() {
+                } else if id == usize::MAX || id == RESCAN && monitor::paused() {
                     MF_GRAYED
                 } else {
                     MF_STRING
@@ -266,17 +262,35 @@ fn menu(hwnd: HWND) {
                 wide(label).as_ptr(),
             );
         }
+        SetMenuDefaultItem(m, OPEN as u32, 0);
         let mut pt = POINT::default();
         GetCursorPos(&mut pt);
+        let icon = NOTIFYICONIDENTIFIER {
+            cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32,
+            hWnd: hwnd,
+            uID: 1,
+            ..Default::default()
+        };
+        let mut position = TPMPARAMS {
+            cbSize: std::mem::size_of::<TPMPARAMS>() as u32,
+            ..Default::default()
+        };
+        let placement = if Shell_NotifyIconGetRect(&icon, &mut position.rcExclude) >= 0 {
+            let bounds = position.rcExclude;
+            pt.x = bounds.right;
+            pt.y = bounds.top;
+            &position as *const _
+        } else {
+            null_mut()
+        };
         SetForegroundWindow(hwnd);
-        let id = TrackPopupMenu(
+        let id = TrackPopupMenuEx(
             m,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_RIGHTALIGN | TPM_BOTTOMALIGN,
             pt.x,
             pt.y,
-            0,
             hwnd,
-            null_mut(),
+            placement,
         );
         PostMessageW(hwnd, WM_NULL, 0, 0);
         DestroyMenu(m);

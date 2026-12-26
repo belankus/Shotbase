@@ -31,7 +31,7 @@ static fs::path folder(){
 
 // The agent validates the client PID and the destination before indexing.
 // The capture host never sends pixels or opens the library database.
-static JsonObject requestCapture(const std::wstring& profile,const fs::path& file,RECT area,bool open){
+static JsonObject prepareCapture(const std::wstring& profile,const fs::path& file,RECT area){
     wchar_t pid[20]{};
     auto n=GetEnvironmentVariableW(L"SHOTBASE_AGENT_PID",pid,20);
     require(n && n<20);
@@ -44,7 +44,7 @@ static JsonObject requestCapture(const std::wstring& profile,const fs::path& fil
     params.Insert(L"path",JsonValue::CreateStringValue(file.native()));
     request.Insert(L"v",JsonValue::CreateNumberValue(1));
     request.Insert(L"id",JsonValue::CreateStringValue(L"capture"));
-    request.Insert(L"method",JsonValue::CreateStringValue(open?L"capture.open":L"capture.prepare"));
+    request.Insert(L"method",JsonValue::CreateStringValue(L"capture.prepare"));
     request.Insert(L"params",params);
     auto line=to_string(request.Stringify())+"\n";
     require(line.size()<4096);
@@ -52,8 +52,6 @@ static JsonObject requestCapture(const std::wstring& profile,const fs::path& fil
                                       OPEN_EXISTING,SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION,nullptr)};
     ULONG server{};
     require(channel && GetNamedPipeServerProcessId(channel.get(),&server) && server==wcstoul(pid,nullptr,10));
-    // Only a click on the saved preview can delegate activation to this agent.
-    if(open) AllowSetForegroundWindow(server);
     DWORD length{};
     check_bool(WriteFile(channel.get(),line.data(),DWORD(line.size()),&length,nullptr));
     require(length==line.size());

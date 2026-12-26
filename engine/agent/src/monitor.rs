@@ -99,6 +99,14 @@ fn default_capture() -> Result<PathBuf> {
     }
 }
 
+pub(crate) fn screenshot_folder(home: &Path) -> Result<PathBuf> {
+    if std::env::var_os("SHOTBASE_HOME").is_some() {
+        Ok(home.join("Inbox"))
+    } else {
+        default_capture()
+    }
+}
+
 impl Monitor {
     fn destination(&self) -> Result<PathBuf> {
         let config = self.lib.cache.parent().unwrap().join("capture-folder.txt");
@@ -135,9 +143,9 @@ impl Monitor {
         Ok(())
     }
 
-    pub(crate) fn open(home: &Path) -> Result<Self> {
+    pub(crate) fn open(home: &Path, profile_inbox: bool) -> Result<Self> {
         Ok(Self {
-            lib: Library::open(home)?,
+            lib: Library::open(home, profile_inbox)?,
             watches: HashMap::new(),
             retry: false,
             previous: 0,
@@ -265,13 +273,15 @@ impl Monitor {
             | "ocr.pause" | "ocr.enqueue" | "ocr.rerun" | "ocr.enhance" => {
                 return crate::ocr::request(&mut self.lib.db, method, params);
             }
-            "capture.open" => {
-                let pid = req["client_pid"].as_u64().unwrap_or_default() as u32;
-                ensure!(tray::owns_capture(pid), "Capture session ended");
+            "capture.open" | "capture.notification.open" => {
+                if method == "capture.open" {
+                    let pid = req["client_pid"].as_u64().unwrap_or_default() as u32;
+                    ensure!(tray::owns_capture(pid), "Capture session ended");
+                }
                 let path = PathBuf::from(params["path"].as_str().unwrap_or_default());
                 ensure!(
                     path.is_absolute()
-                        && path.is_file()
+                        && (method == "capture.notification.open" || path.is_file())
                         && path
                             .extension()
                             .is_some_and(|ext| ext.eq_ignore_ascii_case("png")),
@@ -401,10 +411,10 @@ pub fn reply(req: Value) -> Value {
 }
 
 pub fn start(home: &Path) -> Result<()> {
-    let mut monitor = Monitor::open(home)?;
+    let profile_inbox = std::env::var_os("SHOTBASE_HOME").is_some();
+    let mut monitor = Monitor::open(home, profile_inbox)?;
     // Isolated test profiles must never index the user's Pictures library.
-    if (std::env::var_os("SHOTBASE_HOME").is_none()
-        || home.join("capture-preview.enabled").exists())
+    if (!profile_inbox || home.join("capture-preview.enabled").exists())
         && let Ok(dir) = monitor.destination()
     {
         if !home.join("capture-folder.txt").exists() {

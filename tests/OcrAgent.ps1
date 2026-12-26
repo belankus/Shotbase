@@ -1,4 +1,4 @@
-param([switch]$Battery,[string]$Agent="$PSScriptRoot\..\engine\target\ocr\debug\shotbase-agent.exe",
+param([switch]$Battery,[switch]$NoLanguage,[string]$Agent="$PSScriptRoot\..\engine\target\ocr\debug\shotbase-agent.exe",
       [ValidateSet('Store','Desktop')][string]$Edition)
 $ErrorActionPreference='Stop'
 $exe=(Resolve-Path $Agent).Path
@@ -31,6 +31,11 @@ function Invoke-OcrTest($method,$data=@{}){
     }finally{$pipe.Dispose()}
 }
 function Wait-OcrText($id,$pattern){
+    $power=Invoke-OcrTest ocr.status
+    if($power.lowPower -and (Invoke-OcrTest ocr.get @{shotId=$id}).status -eq 'queued'){
+        "INFO low power, prioritizing queued sample $id manually"
+        $null=Invoke-OcrTest ocr.enqueue @{shotId=$id}
+    }
     foreach($i in 1..100){
         $row=Invoke-OcrTest ocr.get @{shotId=$id}
         if($row.status -eq 'failed'){throw $row.error}
@@ -40,10 +45,14 @@ function Wait-OcrText($id,$pattern){
         }
         Start-Sleep -Milliseconds 150
     }
-    throw "OCR timeout $row"
+    throw "OCR timeout $($row|ConvertTo-Json -Compress) $((Invoke-OcrTest ocr.status)|ConvertTo-Json -Compress)"
 }
 function Start-OcrSampleAgent {
-    Start-Process $exe -WorkingDirectory $dir.FullName -ArgumentList $token -WindowStyle Hidden -PassThru
+    $prior=$env:SHOTBASE_HOME
+    try{
+        $env:SHOTBASE_HOME=$dir.FullName
+        Start-Process $exe -WorkingDirectory $dir.FullName -ArgumentList $token -WindowStyle Hidden -PassThru
+    }finally{$env:SHOTBASE_HOME=$prior}
 }
 if($Battery){
     Copy-Item "$PSScriptRoot\..\artifacts\ocr-comparison\dense-light.png" "$inbox\old.png"
@@ -55,7 +64,11 @@ try {
     $testProcess=Start-OcrSampleAgent
 } finally { $env:SHOTBASE_ENHANCED_PYTHON=$previousPython }
 try{
-    $old=(Invoke-OcrTest shots.list).items[0].id
+    $snapshot=Invoke-OcrTest library.snapshot
+    if(!$snapshot.ocrSupported){throw 'OCR missing from this agent. Build with --features ocr.'}
+    'PASS library advertises OCR'
+    $old=((Invoke-OcrTest shots.list).items | Where-Object name -eq 'old.png').id
+    if(!$old){throw 'Old fixture not indexed'}
     if((Invoke-OcrTest ocr.status).mode -ne 'off'){throw 'Unsafe default'}
     if($Edition){
         $row=Invoke-OcrTest ocr.get @{shotId=$old}
@@ -116,7 +129,14 @@ try{
     "PASS Windows system CPU $([Math]::Round($load.systemCpuPercent,2))%, bulk limit $($load.bulkCpuLimit)%"
     $null=Invoke-OcrTest ocr.configure @{mode='new'}
     New-OcrSample latest 'Cari tangkapan layar'
-    $latest=(Invoke-OcrTest shots.list).items[0].id
+    $latest=((Invoke-OcrTest shots.list).items | Where-Object name -eq 'latest.png').id
+    if(!$latest){throw 'New fixture not indexed'}
+    if($NoLanguage){
+        try{Wait-OcrText $latest 'tangkapan';throw 'Unexpected recognition'}
+        catch{if($_.Exception.Message -ne 'language_unavailable'){throw}}
+        'PASS no language reported by Windows OCR'
+        return
+    }
     Wait-OcrText $latest 'tangkapan'
     if((Invoke-OcrTest ocr.get @{shotId=$old}).status -ne 'not_indexed'){throw 'Unexpected backfill'}
     $before=(Invoke-OcrTest ocr.get @{shotId=$latest}).processed
@@ -143,7 +163,8 @@ try{
     if((Invoke-OcrTest ocr.status).indexed -ne 2){throw 'Lost result'}
     $private=New-Item -ItemType Directory "$inbox\Private"
     Copy-Item "$inbox\old.png" "$private\test.png"
-    $extra=(Invoke-OcrTest shots.list).items[0].id
+    $extra=((Invoke-OcrTest shots.list).items | Where-Object name -eq 'test.png').id
+    if(!$extra){throw 'Missing exclusion test image'}
     Wait-OcrText $extra 'screenshots'
     $null=Invoke-OcrTest indexing.pause @{paused=$true}
     $null=Invoke-OcrTest exclusions.add @{path=$private.FullName}

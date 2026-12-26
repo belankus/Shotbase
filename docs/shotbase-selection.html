@@ -1,0 +1,43 @@
+<!doctype html><html lang=id><meta charset=utf-8><title>Shotbase · Area seleksi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#18202b;font:14px "Segoe UI",sans-serif}main{width:1000px;margin:22px auto}header,article,nav,button,aside{display:flex;align-items:center}header{justify-content:space-between}h1{font-size:24px;font-weight:600;margin:0}h3{margin:16px 0 10px;font-size:15px;font-weight:600}article{gap:20px}article>div{flex:1}span{float:right;font-weight:400;color:#526075;font-size:13px}section{position:relative;overflow:hidden;border-radius:10px;height:211px;user-select:none;touch-action:none;background:#a6d2e7}section svg.art{width:100%;height:100%;display:block}.box{position:absolute;box-shadow:0 0 0 1200px #00000059;cursor:move;outline:1px solid #ffffffed}.old .box{outline-color:#0078d7}.grip{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;display:grid;place-items:center}.grip:after{content:"";width:9px;height:9px;border-radius:50%;background:white;box-shadow:0 0 0 1px #0003,0 1px 4px #0005}.edge:after{width:22px;height:4px;border-radius:4px}.vert:after{width:4px;height:22px}.grip:hover:after,.grip.on:after{background:#0067b8;box-shadow:0 0 0 2px white,0 1px 5px #0005}.old .grip:after{width:3px;height:3px;background:#1453b4;border:1px solid white;box-shadow:none}.old .grip{width:12px;height:12px}output{position:absolute;top:-37px;left:50%;transform:translateX(-50%);background:#202228ed;color:white;border-radius:5px;font-size:12px;line-height:23px;padding:0 9px;white-space:nowrap;font-variant-numeric:tabular-nums}.old output{display:none}#live{height:370px}nav{position:absolute;gap:2px;background:#fbfbfc;color:#202020;padding:5px;border-radius:8px;box-shadow:0 4px 16px #0003;pointer-events:none}nav div{width:40px;height:36px;display:grid;place-items:center;border-radius:4px}nav div:first-child{color:white;background:#0067b8}nav div.chev{width:22px}.chev i{font-size:10px}i{font:17px "Segoe Fluent Icons"}nav svg{width:18px;height:18px}hr{height:18px;width:1px;border:none;background:#0002;margin:0 4px}aside{gap:5px}button{background:white;border:1px solid #0002;padding:7px 14px;font:inherit;color:inherit;cursor:pointer;border-radius:5px}button[aria-pressed=true]{background:#0067b8;color:white}button:hover{filter:brightness(.94)}p{color:#526075;font-size:13px;margin:10px 0}.drag nav{display:none}.rail{position:absolute;transform:translate(-50%,-50%)}.box:focus-visible{outline:2px solid #0067b8}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6caada"/><stop offset=".64" stop-color="#ffe5c4"/><stop offset="1" stop-color="#f4b799"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#afcdde"/><stop offset="1" stop-color="#548da9"/></linearGradient>
+<g id="view"><path fill="url(#sky)" d="M0 0H1000V440H0Z"/><circle cx="655" cy="162" r="44" fill="#fff4ce"/>
+<path fill="#94a6bc" d="M0 161L110 100 235 199 365 122 420 167 453 148 573 220 709 193 791 121 824 146 903 82 1000 181V320H0Z"/>
+<path fill="#6a8ca7" d="M0 124L135 163 275 233 330 213 413 242 522 225 617 252 744 201 766 204 887 158 1000 115V310H0Z"/>
+<path fill="url(#sea)" d="M0 258H1000V440H0Z"/>
+<path fill="#365f78" d="M0 169Q110 169 267 253L480 274 0 296ZM1000 152L806 222 742 251 620 264 1000 283Z"/>
+<path fill="none" stroke="#fff1cf" stroke-width="3" opacity=".75" d="M572 281h118m-95 10h133m-114 12h68m-106 11h92m-38 16h84m-99 13h37"/>
+<path fill="#204355" d="M0 266L160 301 334 371 487 440H0ZM1000 277L877 301 711 410 596 440H1000Z"/>
+<path fill="#102f40" d="M0 309L205 393 370 440H0ZM1000 335L815 410 745 440H1000Z"/>
+<path fill="#fcf7e6" d="M520 262v-43l-26 43Z"/><path fill="#27465a" d="M488 266h47l-9 7h-30Z"/></g></defs></svg>
+<main><header><h1>Shotbase  ·  Area seleksi</h1><aside><button aria-pressed="true">Compact</button><button aria-pressed="false">Extended</button><button>Atur ulang</button></aside></header>
+<article><div><h3>Saat ini <span>Rekonstruksi dari kode</span></h3><section class="old"></section></div><div><h3>Usulan <span>Gagang sudut dan sisi</span></h3><section></section></div></article>
+<h3>Pratinjau interaktif <span>Seret area, sudut, atau tepi seleksi</span></h3><section id="live"></section><p>Gunakan tombol panah untuk menggeser seleksi dan Shift + panah untuk mengubah ukuran. Toolbar hanya untuk pratinjau.</p></main>
+<script>
+const glyph=[0xe8b3,0xe70d,0,0xe70d,0xe7a7,0xe7a6,0xe8c8,0xe74e,0xe712,0xe711,0,0,0xe739,0xe739,0xe740,0xe792,0xe72d];
+function icon(j){if(j===0)return '<svg viewBox="0 0 20 20"><path d="M4 2.4L16.7 11.3 11 12.1 8 17.6Z" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linejoin="round"/></svg>';if(glyph[j])return '<i>'+String.fromCharCode(glyph[j])+'</i>';if(j===10)return '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor"/><path d="M9 2a7 7 0 0 1 0 14Z" fill="currentColor" opacity=".65"/></svg>';let shape=j===2?'<path d="M2 3h14v1H2zM0 6h18v6H0zM2 14h12v1H2z"/>':j===10?'<defs><linearGradient id="fade"><stop stop-color="currentColor" stop-opacity=".1"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs><circle cx="9" cy="9" r="7" fill="url(#fade)" stroke="currentColor"/>':Array.from({length:9},(_,n)=>'<rect x="'+(2+n%3*5)+'" y="'+(2+Math.floor(n/3)*5)+'" width="4" height="4" opacity="'+[1,.45,.7,.4,.85,1,.8,1,.4][n]+'"/>').join('');return '<svg viewBox="0 0 18 18" fill="currentColor">'+shape+'</svg>'}
+const buttons=document.querySelectorAll('button'),nav=document.createElement('nav'),resetters=[];
+function layout(ext){nav.replaceChildren();buttons[0].ariaPressed=!ext;buttons[1].ariaPressed=ext;for(const n of ext?[0,1,-1,2,10,11,12,-1,4,5,-1,6,7,8,-1,9]:[0,1,2,3,-1,4,5,-1,6,7,8,-1,9]){if(n===-1){nav.append(document.createElement('hr'));continue}let d=document.createElement('div');if(n===1||n===3)d.className='chev';d.innerHTML=icon(n);nav.append(d)}}
+layout(false);
+document.querySelectorAll('section').forEach((s,k)=>{
+s.innerHTML='<svg class="art" viewBox="0 0 1000 440" preserveAspectRatio="xMidYMid slice"><use href="#view"/></svg><div class="box" tabindex="0" aria-label="Area seleksi"><output></output></div>';
+const box=s.lastChild,o=box.firstChild,W=s.clientWidth,H=s.clientHeight,live=k===2,limit=(x,a,b)=>Math.max(a,Math.min(x,b));if(live)s.append(nav);
+let x,y,w,h,drag;
+function draw(){Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});o.textContent=w+' × '+h+' px';if(live){nav.style.left=limit(x+w/2-nav.offsetWidth/2,6,W-nav.offsetWidth-6)+'px';nav.style.top=y+h+16+'px'}}
+function reset(){[x,y,w,h]=live?[205,51,590,232]:[94,47,302,135];draw()}resetters.push(reset);
+if(live){buttons[0].onclick=()=>{layout(false);draw()};buttons[1].onclick=()=>{layout(true);draw()}}
+for(const dir of ['n','e','s','w','ne','nw','se','sw']){
+let el=document.createElement('div'),v=dir.includes('n')?0:dir.includes('s')?100:50,u=dir.includes('w')?0:dir.includes('e')?100:50;
+el.dataset.dir=dir;el.className='grip'+(dir.length===1?' edge'+(v===50?' vert':''):'');el.style.cssText='left:calc('+u+'% + '+(k?0:(u-50)*.07)+'px);top:calc('+v+'% + '+(k?0:(v-50)*.07)+'px);cursor:'+dir+'-resize';box.append(el);
+if(dir.length===1){let r=el.cloneNode();r.className='rail';r.style.width=v===50?'14px':'100%';r.style.height=v===50?'100%':'14px';box.prepend(r)}}
+function update(d,dx,dy,a,b,c,e){let R=W-13,B=H-(live?70:13);if(!d){x=limit(a+dx,13,R-c);y=limit(b+dy,k?42:13,B-e)}else{if(d.includes('e'))w=limit(c+dx,90,R-a);if(d.includes('s'))h=limit(e+dy,48,B-b);if(d.includes('w')){x=limit(a+dx,13,a+c-90);w=a+c-x}if(d.includes('n')){y=limit(b+dy,k?42:13,b+e-48);h=b+e-y}}draw()}
+box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);drag=[e.target.dataset.dir,e.clientX,e.clientY,x,y,w,h];e.target.closest('.grip')?.classList.add('on');s.classList.add('drag')};
+box.onpointermove=e=>{if(drag)update(drag[0],Math.round(e.clientX-drag[1]),Math.round(e.clientY-drag[2]),...drag.slice(3))};
+box.onlostpointercapture=()=>{drag=null;s.classList.remove('drag');box.querySelector('.on')?.classList.remove('on');draw()};
+box.onkeydown=e=>{let d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d){e.preventDefault();update(e.shiftKey?'se':'',...d,x,y,w,h)}};reset()
+});buttons[2].onclick=()=>resetters.forEach(f=>f())
+</script></html>

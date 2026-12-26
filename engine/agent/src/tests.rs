@@ -30,7 +30,7 @@ fn protocol_and_reopen() -> Result<()> {
         dir.0.join("Inbox/Alpine.png"),
     )?;
     for _ in 0..2 {
-        let mut m = super::monitor::Monitor::open(&dir.0)?;
+        let mut m = super::monitor::Monitor::open(&dir.0, true)?;
         let data = m.command(&req)?;
         assert_eq!(data["items"].as_array().unwrap().len(), 1);
         for key in ["id", "name", "thumbnail"] {
@@ -47,7 +47,7 @@ fn protocol_and_reopen() -> Result<()> {
 #[test]
 fn organize_restart_and_delete() -> Result<()> {
     let dir = Fixture::new("organize")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let file = dir.0.join("Inbox/CODE review.png");
     fs::copy("../../tests/fixtures/Alpine.png", &file)?;
     let original = fs::read(&file)?;
@@ -87,7 +87,7 @@ fn organize_restart_and_delete() -> Result<()> {
     assert_eq!(lib.snapshot()?["collections"].as_array().unwrap().len(), 2);
     lib.organize("collections.delete", &json!({"collectionId":1}))?;
     drop(lib);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     lib.scan()?;
     let data = lib.snapshot()?;
     assert_eq!(
@@ -102,7 +102,7 @@ fn organize_restart_and_delete() -> Result<()> {
 #[test]
 fn exclusion_clears_private_metadata_and_cache() -> Result<()> {
     let dir = Fixture::new("excluded")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let secret = dir.0.join("Inbox/excluded");
     fs::create_dir(&secret)?;
     let file = secret.join("private.png");
@@ -129,6 +129,15 @@ fn exclusion_clears_private_metadata_and_cache() -> Result<()> {
 }
 
 #[test]
+fn fresh_profile_does_not_create_legacy_inbox() -> Result<()> {
+    let dir = Fixture::new("fresh-profile")?;
+    let lib = Library::open(&dir.0, false)?;
+    assert!(!dir.0.join("Inbox").exists());
+    assert!(lib.roots()?.is_empty());
+    Ok(())
+}
+
+#[test]
 fn migrate_v2_retains_favorites() -> Result<()> {
     let dir = Fixture::new("v2")?;
     let db = Connection::open(dir.0.join("library.db"))?;
@@ -139,7 +148,7 @@ fn migrate_v2_retains_favorites() -> Result<()> {
         [],
     )?;
     drop(db);
-    let lib = Library::open(&dir.0)?;
+    let lib = Library::open(&dir.0, false)?;
     assert!(dir.0.join("library.v2.backup.db").is_file());
     assert_eq!(lib.snapshot()?["items"][0]["favorite"], true);
     Ok(())
@@ -148,7 +157,7 @@ fn migrate_v2_retains_favorites() -> Result<()> {
 #[test]
 fn offline_timeline_uses_persisted_utc_and_fallback() -> Result<()> {
     let dir = Fixture::new("timeline")?;
-    let lib = Library::open(&dir.0)?;
+    let lib = Library::open(&dir.0, true)?;
     lib.db.execute("UPDATE roots SET offline=1", [])?;
     for (stamp, source, utc) in [
         (
@@ -181,7 +190,7 @@ fn upgrade_existing_library() -> Result<()> {
     db.execute_batch(include_str!("../schema.sql"))?;
     db.execute("INSERT INTO shots VALUES(17,'Alpine.png',1)", [])?;
     drop(db);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     fs::copy(
         "../../tests/fixtures/Alpine.png",
         dir.0.join("Inbox/Alpine.png"),
@@ -200,7 +209,7 @@ fn upgrade_existing_library() -> Result<()> {
 fn rename_move_copy_and_cleanup() -> Result<()> {
     let dir = Fixture::new("rename")?;
     let other = Fixture::new("other")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     lib.configure("roots.add", &other.0)?;
     let path = dir.0.join("Inbox/image.png");
     fs::copy("../../tests/fixtures/Alpine.png", &path)?;
@@ -248,7 +257,7 @@ fn migrate_v4_preserves_app_preferences_and_labels() -> Result<()> {
         [],
     )?;
     drop(db);
-    let lib = Library::open(&dir.0)?;
+    let lib = Library::open(&dir.0, true)?;
     assert!(dir.0.join("library.v4.backup.db").is_file());
     assert_eq!(lib.preferences()?, (true, "example.exe".into()));
     let shot = &lib.snapshot()?["items"][0];
@@ -270,7 +279,7 @@ fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
         [],
     )?;
     drop(db);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     assert!(dir.0.join("library.v3.backup.db").is_file());
     assert_eq!(lib.preferences()?, (false, String::new()));
     assert_eq!(lib.snapshot()?["items"][0]["appSource"], "unknown");
@@ -282,7 +291,7 @@ fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
     assert_eq!(lib.snapshot()?["items"][0]["appSource"], "manual");
     lib.organize("shots.app", &json!({"shotId":1,"app":""}))?;
     drop(lib);
-    let lib = Library::open(&dir.0)?;
+    let lib = Library::open(&dir.0, true)?;
     let data = lib.snapshot()?;
     assert_eq!(data["items"][0]["appSource"], "cleared");
     assert!(data["items"][0]["app"].is_null());
@@ -293,7 +302,7 @@ fn migrate_v3_context_defaults_and_manual_override() -> Result<()> {
 #[test]
 fn exclusion_boundaries_and_overlap() -> Result<()> {
     let dir = Fixture::new("rules")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let root = dir.0.join("Inbox");
     let parent = root.join("Work");
     let child = parent.join("Draft");
@@ -326,7 +335,7 @@ fn exclusion_boundaries_and_overlap() -> Result<()> {
 fn scoped_scan_and_clear_preserve_siblings() -> Result<()> {
     let dir = Fixture::new("scoped")?;
     let ext = Fixture::new("scoped-other")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let inbox = dir.0.join("Inbox");
     lib.configure("roots.add", &ext.0)?;
     for root in [&inbox, &ext.0] {
@@ -370,12 +379,12 @@ fn persistent_app_names() -> Result<()> {
         (3,1,'c.png','explorer','manual');",
     )?;
     drop(db);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     assert!(dir.0.join("library.v5.backup.db").exists());
     assert!(lib.snapshot()?["items"][1]["detectedApp"].is_null());
     lib.organize("shots.app", &json!({"shotId":1,"app":"File Explorer"}))?;
     drop(lib);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     for id in 4..=9 {
         lib.db.execute(
             "INSERT INTO shots(id,root,path) VALUES(?1,1,?1||'.png')",
@@ -431,7 +440,7 @@ fn upgrade_v6_ocr_stays_off() -> Result<()> {
                       INSERT INTO app_names VALUES('explorer','File Explorer');",
     )?;
     drop(db);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let backup = Connection::open(dir.0.join("library.v6.backup.db"))?;
     assert_eq!(
         backup.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?,
@@ -454,7 +463,7 @@ fn upgrade_v6_ocr_stays_off() -> Result<()> {
 fn ocr_same_stamp_overwrite() -> Result<()> {
     use sha2::{Digest, Sha256};
     let dir = Fixture::new("same-stamp")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let path = dir.0.join("Inbox/test.png");
     fs::copy("../../tests/fixtures/Alpine.png", &path)?;
     lib.scan()?;
@@ -522,7 +531,7 @@ fn ocr_upgrade_v7_keeps_results() -> Result<()> {
         INSERT INTO ocr_text(rowid,body) VALUES(1,'retained');",
     )?;
     drop(db);
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     assert!(dir.0.join("library.v7.backup.db").is_file());
     let state = super::ocr::request(&mut lib.db, "ocr.status", &json!({}))?;
     assert_eq!(state["queued"], 1);
@@ -540,7 +549,7 @@ fn ocr_upgrade_v7_keeps_results() -> Result<()> {
 #[test]
 fn clear_removes_legacy_fts_terms_from_active_database() -> Result<()> {
     let dir = Fixture::new("ocr-privacy")?;
-    let mut lib = Library::open(&dir.0)?;
+    let mut lib = Library::open(&dir.0, true)?;
     let path = dir.0.join("library.db");
     lib.db.execute_batch(
         "INSERT INTO ocr_text(ocr_text,rank) VALUES('secure-delete',0);
@@ -554,7 +563,7 @@ fn clear_removes_legacy_fts_terms_from_active_database() -> Result<()> {
     };
     assert!(contains()?);
     drop(lib);
-    lib = Library::open(&dir.0)?;
+    lib = Library::open(&dir.0, true)?;
     super::ocr::request(&mut lib.db, "ocr.clear", &json!({}))?;
     assert!(!contains()?);
     Ok(())

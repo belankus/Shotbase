@@ -225,7 +225,7 @@ public sealed partial class Gallery
         ClearFilters.Visibility=filtered?Visibility.Visible:Visibility.Collapsed;
         Status.Text=count switch {
             0 when filtered=>"No matches",
-             0=>"Add a folder or copy screenshots into the inbox.",
+             0=>"Take a screenshot or add a folder.",
              1=>"1 screenshot", _=>$"{count} screenshots"
         };
         if(failures.Length>0) Status.Text+=" · Could not read: "+string.Join(", ",failures);

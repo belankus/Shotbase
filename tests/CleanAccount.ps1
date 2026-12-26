@@ -16,7 +16,7 @@ try{
     if($OcrValidation -and (Get-FileHash $baseline).Hash -ne 'e4246a19f8a464f62f0e0184c234d958312159462df4c6886ce134901e8d738f'){throw 'Wrong Preview 4 baseline'}
     if(!$OcrValidation -and !$UseFixture -and (Get-FileHash $baseline).Hash -ne 'f6a581eb4fe2123c2a3c80389c513060673bced3b56ab14e97d4606bc9dd613e'){throw 'Wrong Preview 3 baseline'}
     Copy-Item $baseline "$stage\Baseline.msi"
-    $package=if($OcrValidation){"$PSScriptRoot\..\artifacts\validation-0.2.0-validation.2\Shotbase-0.2.0-validation.2-x64.msi"}else{"$PSScriptRoot\..\artifacts\release-0.3.6\Shotbase-0.3.6-x64.msi"}
+    $package=if($OcrValidation){"$PSScriptRoot\..\artifacts\validation-0.2.0-validation.2\Shotbase-0.2.0-validation.2-x64.msi"}else{"$PSScriptRoot\..\artifacts\release-0.4.0\Shotbase-0.4.0-x64.msi"}
     Copy-Item $package "$stage\Package.msi"
     $extra=if($UseFixture){''}else{'-FullLifecycle'}
     if($OcrValidation){$extra+=' -OcrValidation'}

@@ -154,6 +154,8 @@
     <Grid>
      <Grid x:Name="GalleryBody" CornerRadius="10,0,0,0" Padding="16,12,14,0" Background="{ThemeResource CanvasBrush}" BorderThickness="1,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TeachingTip x:Name="CaptureQuickTip" Title="Capture from anywhere" CloseButtonContent="Done"
+                 PreferredPlacement="Bottom" ActionButtonClick="CaptureTipAction"/>
     <Grid x:Name="GalleryTools" ColumnSpacing="10" RowSpacing="5" Margin="6,0,6,0">
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -182,7 +184,7 @@
 
      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="5">
       <Button x:Name="QuickSearchButton" Visibility="Collapsed" Style="{StaticResource ToolButton}" Click="QuickSearchClick" AutomationProperties.Name="Quick Search" ToolTipService.ToolTip="Quick Search (Ctrl+K)"><FontIcon Glyph="&#xE721;" FontSize="16"/></Button>
-      <Button Style="{StaticResource ToolButton}" Click="Inbox" AccessKey="I" ToolTipService.ToolTip="Open inbox" AutomationProperties.Name="Open inbox"><FontIcon Glyph="&#xE8B7;" FontSize="16"/></Button>
+      <Button Style="{StaticResource ToolButton}" Click="OpenScreenshotFolder" AccessKey="I" ToolTipService.ToolTip="Open screenshot folder" AutomationProperties.Name="Open screenshot folder"><FontIcon Glyph="&#xE8B7;" FontSize="16"/></Button>
       <Button Style="{StaticResource ToolButton}" x:Name="Reload" Click="Refresh" AutomationProperties.Name="Refresh" AccessKey="R" ToolTipService.ToolTip="Refresh"><FontIcon Glyph="&#xE72C;" FontSize="16"/></Button>
 
       <Border Width="1" Margin="6,6" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
@@ -284,6 +286,10 @@
            <ComboBoxItem Content="Ctrl+Shift+5"/>
            <ComboBoxItem Content="Tray only"/>
           </ComboBox>
+          <ComboBox x:Name="ToolbarLayout" Header="Toolbar layout" MinWidth="180" SelectionChanged="ChangeToolbarLayout">
+           <ComboBoxItem Content="Compact"/>
+           <ComboBoxItem Content="Extended"/>
+          </ComboBox>
           <TextBlock x:Name="CaptureHint" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <TextBlock Text="Save to Library" FontWeight="SemiBold"/>
           <TextBlock Text="Automatically monitored. Change the capture folder before removing it from monitored folders." Style="{StaticResource HelpText}"/>
@@ -318,6 +324,8 @@
           <CheckBox x:Name="StartupChoice" Content="Start Shotbase in the tray when I sign in" Click="StartupChanged"/>
           <CheckBox x:Name="BackgroundChoice" Content="Keep running in the background" Click="BackgroundChanged"/>
           <TextBlock x:Name="BackgroundHint" Style="{StaticResource HelpText}"/>
+          <TextBlock Text="Quick start" FontWeight="SemiBold"/>
+          <Button Content="Show quick start" Click="ShowQuickStart"/>
          </StackPanel>
         </Border>
         <Border Style="{StaticResource SettingsCard}">

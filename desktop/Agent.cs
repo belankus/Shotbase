@@ -44,6 +44,32 @@ static class Agent
             ? (int)state : -1;
     }
 
+    internal static bool TakeScreenshot()
+    {
+        var hwnd=FindWindow("Shotbase.Tray",Pipe);
+        return hwnd!=IntPtr.Zero && PostMessage(hwnd,0x111,9,0);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(uint pid);
+
+    internal static async Task OpenCaptureNotification(string path)
+    {
+        StartTray();
+        for(int attempt=0;attempt<20;attempt++){
+            var hwnd=FindWindow("Shotbase.Tray",Pipe);
+            if(hwnd!=IntPtr.Zero && GetWindowThreadProcessId(hwnd,out var pid)!=0){
+                AllowSetForegroundWindow(pid);
+                await RequestAsync<JsonElement>("capture.notification.open",new {path});
+                return;
+            }
+            await Task.Delay(100);
+        }
+        throw new IOException("Shotbase tray unavailable");
+    }
+
     internal static ulong? ScanProgress()
     {
         var hwnd=FindWindow("Shotbase.Tray",Pipe);
@@ -55,7 +81,6 @@ static class Agent
     internal static readonly string Home = Environment.GetEnvironmentVariable("SHOTBASE_HOME")
         ?? (Startup.Packaged ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shotbase"));
-    internal static readonly string Inbox = Path.Combine(Home, "Inbox");
     internal static readonly string Pipe = "Shotbase-" + WindowsIdentity.GetCurrent().User.Value +
         "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Home)))[..16];
 

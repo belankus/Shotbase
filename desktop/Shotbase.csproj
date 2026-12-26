@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><Platforms>x64</Platforms>
 <DefineConstants Condition="'$(ShotbaseBenchmark)'=='true'">$(DefineConstants);BENCHMARK</DefineConstants>
-<Version>0.3.6</Version>
+<Version>0.4.0</Version>
 <AgentProfile Condition="'$(Configuration)'=='Release'">release</AgentProfile>
 <AgentProfile Condition="'$(AgentProfile)'==''">debug</AgentProfile>
 <ApplicationIcon>../assets/shotbase.ico</ApplicationIcon>

@@ -2,8 +2,9 @@
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
- IgnorableNamespaces="uap desktop rescap">
+ IgnorableNamespaces="uap desktop com rescap">
   <Identity Name="BellawanKusuma.Shotbase" Publisher="CN=DE222FB1-9C02-4967-AAA2-85B45E5B6171" Version="0.0.0.0" ProcessorArchitecture="x64"/>
   <Properties>
     <DisplayName>Shotbase</DisplayName>
@@ -19,6 +20,16 @@
       <uap:VisualElements DisplayName="Shotbase" Description="Organize and search screenshots locally"
         BackgroundColor="transparent" Square150x150Logo="Assets\Store150.png" Square44x44Logo="Assets\Store44.png"/>
       <Extensions>
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="d5c572cc-e780-4e4a-a7f5-62d9e679948e"/>
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Shotbase.exe" Arguments="----AppNotificationActivated:" DisplayName="Shotbase">
+              <com:Class Id="d5c572cc-e780-4e4a-a7f5-62d9e679948e"/>
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
         <desktop:Extension Category="windows.startupTask" Executable="Shotbase.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="ShotbaseTray" Enabled="false" DisplayName="Shotbase"/>
         </desktop:Extension>
