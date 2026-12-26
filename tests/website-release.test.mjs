@@ -59,3 +59,11 @@ test('archive shows published builds and only available assets', () => {
   assert.equal(renderArchive(page, releases), page)
   assert.ok(!renderArchive(page, []).includes('<article>'))
 })
+
+test('numeric release candidates carry a visible label until promoted', () => {
+  const release = fixture('0.4.0')
+  const rc = renderRelease(html, {...release, prerelease:true})
+  assert.ok(rc.includes('/tag/v0.4.0">v0.4.0 RC</a>'))
+  assert.ok(rc.includes('/download/v0.4.0/Shotbase-0.4.0-x64.msi'))
+  assert.ok(renderRelease(rc, release).includes('/tag/v0.4.0">v0.4.0</a>'))
+})

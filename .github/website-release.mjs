@@ -13,7 +13,7 @@ export function renderRelease(html, release) {
       throw Error('Missing or incomplete asset: ' + name)
     }
   }
-  const label = 'v' + match[1] + (match[2] ? ' Preview ' + match[2] : '')
+  const label = 'v' + match[1] + (match[2] ? ' Preview ' + match[2] : release.prerelease ? ' RC' : '')
   function replaceOne(pattern, value) {
     if (html.match(pattern)?.length !== 1) throw Error('Unexpected website markup: ' + pattern)
     html = html.replace(pattern, value)
