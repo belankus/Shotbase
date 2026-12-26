@@ -83,9 +83,9 @@ function register(node, key) {
 }
 const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT)
 while (walker.nextNode()) register(walker.currentNode, 'nodeValue')
-for (const node of document.querySelectorAll('[aria-label], [placeholder]')) {
+for (const node of document.querySelectorAll('[aria-label], [placeholder], [data-view] img')) {
   for (const attr of node.attributes) {
-    if (['aria-label', 'placeholder'].includes(attr.name)) register(attr, 'value')
+    if (['aria-label', 'placeholder', 'alt'].includes(attr.name)) register(attr, 'value')
   }
 }
 function applyLanguage(code) {
@@ -103,3 +103,14 @@ language.onchange = () => {
 let preferred = 'en'
 try { preferred = localStorage.getItem('shotbase.language') || 'en' } catch {}
 applyLanguage(preferred)
+
+for (const button of document.querySelectorAll('[data-shot]')) {
+  button.addEventListener('click', () => {
+    for (const item of document.querySelectorAll('[data-shot]')) {
+      item.setAttribute('aria-pressed', String(item === button))
+    }
+    for (const view of document.querySelectorAll('[data-view]')) {
+      view.hidden = view.dataset.view !== button.dataset.shot
+    }
+  })
+}

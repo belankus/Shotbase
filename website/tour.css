@@ -37,3 +37,19 @@
 #language{font:inherit;color:inherit;background:white;border:1px solid #ced8ec;border-radius:10px;padding:10px;cursor:pointer}
 @media(max-width:480px){.nav-tools{gap:6px}#language{padding:8px 3px}nav .btn,#language{font-size:13px}.brand img{width:26px}nav .brand{font-size:18px;gap:2px}}
 @media(max-width:355px){nav{flex-wrap:wrap;height:auto;padding-top:14px;gap:12px}}
+
+#editor figure{grid-column:2/-1;margin:0;align-self:center}
+#editor img{width:100%;height:auto;display:block;border-radius:15px;box-shadow:0 10px 36px #122b5d21}
+.tour-copy{display:grid;gap:8px;align-self:center}
+.tour-copy button{font:inherit;text-align:left;padding:16px;color:inherit;cursor:pointer;border:1px solid transparent;border-radius:14px;background:transparent}
+.tour-copy button:hover{background:#f6f9ff}
+.tour-copy button[aria-pressed=true]{background:#edf4ff;border-color:#bdd2fc}
+.tour-copy strong,.tour-copy span{display:block}
+.tour-copy strong{font-size:18px;color:#174aa7}
+.tour-copy span{margin-top:6px;line-height:1.5;color:#42516a}
+@media(max-width:760px){
+ .tour-copy{margin:20px 0 12px}
+ .tour-copy button{padding:12px}
+ .tour-copy [aria-pressed=false] span{display:none}
+ #editor figure{margin-bottom:30px}
+}
